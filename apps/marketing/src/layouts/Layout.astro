@@ -69,5 +69,12 @@ const pageUrl = canonical || new URL(Astro.url.pathname, Astro.site).href;
         <Header variant={header} />
         <slot />
         <Footer />
+        <script>
+            import {installLinkClickAnalytics} from '../lib/analytics';
+            import {applyDeviceCapabilities, readSystemHints} from '../lib/detectMacDesktop';
+
+            applyDeviceCapabilities(document.documentElement, readSystemHints(navigator));
+            installLinkClickAnalytics(document, window);
+        </script>
     </body>
 </html>

@@ -52,11 +52,19 @@
     border-radius: .625rem;
 }
 
-.columnActions {
+.columnActions,
+.macAvailable {
     display: flex;
     flex-direction: column;
     gap: 1rem;
     align-items: flex-start;
+}
+
+.unavailable {
+    margin: 0;
+    font-size: .875rem;
+    line-height: 1.55;
+    color: var(--color-text-muted);
 }
 
 .columnTitle {

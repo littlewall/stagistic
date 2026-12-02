@@ -1,5 +1,6 @@
 ---
 import {clsx} from 'clsx';
+import BrowserUnavailableNote from '../components/BrowserUnavailableNote.astro';
 import CreatorNote from '../components/CreatorNote.astro';
 import ScrollReveal from '../components/ScrollReveal.astro';
 import SystemCta from '../components/SystemCta.astro';
@@ -30,8 +31,9 @@ import s from './index.module.css';
                     <div class={clsx(s.heroActions, s.fadeUp, s.fadeUpD2)}>
                         <div class={s.heroCtas}>
                             <a href={DOWNLOAD_PATH} class={s.btnPrimary}>Download</a>
-                            <a href={WEB_APP_URL} class={clsx(s.btnOutline, s.heroTryInBrowser)}>Try in browser</a>
+                            <a href={WEB_APP_URL} class={clsx(s.btnOutline, s.heroTryInBrowser)} data-browser-only data-track-location="hero">Try in browser</a>
                         </div>
+                        <BrowserUnavailableNote class={s.heroUnavailable} />
                         <p class={s.heroMeta}>Free forever · No account · All data stays on your computer · Open source</p>
                     </div>
                 </div>

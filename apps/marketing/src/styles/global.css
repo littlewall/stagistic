@@ -82,3 +82,30 @@ p {
 ::selection {
     background: var(--color-surface-tint);
 }
+
+:root.js:not([data-mac-desktop]) [data-mac-only],
+:root:not(.js) [data-mac-unavailable],
+:root.js:not([data-device-ready]) [data-mac-unavailable],
+:root[data-mac-desktop] [data-mac-unavailable] {
+    display: none;
+}
+
+:root.js:not([data-desktop]) [data-browser-only],
+:root:not(.js) [data-browser-unavailable],
+:root.js:not([data-device-ready]) [data-browser-unavailable],
+:root[data-desktop] [data-browser-unavailable = 'mobile'],
+:root:not([data-desktop]) [data-browser-unavailable = 'narrow'] {
+    display: none;
+}
+
+@media (max-width: 62.4375em) {
+    :root [data-browser-only] {
+        display: none;
+    }
+}
+
+@media (min-width: 62.5em) {
+    :root [data-browser-unavailable = 'narrow'] {
+        display: none;
+    }
+}

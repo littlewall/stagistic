@@ -1,0 +1,26 @@
+---
+import {clsx} from 'clsx';
+import styles from './BrowserUnavailableNote.module.css';
+
+interface Props {
+    align?: 'left' | 'center';
+    class?: string;
+}
+
+const {align = 'left', class: className} = Astro.props;
+---
+
+<p
+    class={clsx(styles.note, className)}
+    data-align={align === 'center' ? 'center' : undefined}
+    data-browser-unavailable="mobile"
+>
+    Not available on phones or tablets. Open this page in a desktop browser at least 1000px wide.
+</p>
+<p
+    class={clsx(styles.note, className)}
+    data-align={align === 'center' ? 'center' : undefined}
+    data-browser-unavailable="narrow"
+>
+    Widen your browser window to at least 1000px to open the Web app.
+</p>
