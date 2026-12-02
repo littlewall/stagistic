@@ -46,12 +46,18 @@ describe('/download', () => {
         ] = columns.map(normalize);
 
         expect(mac).toContain('>Mac app</h2>');
+        expect(mac).toContain('data-mac-only');
         expect(mac).toContain('href="/download/mac"');
         expect(mac).toContain('Download for Mac');
         expect(mac).toContain('Apple silicon · macOS 15 or later');
+        expect(mac).toContain('data-mac-unavailable');
+        expect(mac).toContain('Not available on this device. Requires a Mac');
         expect(web).toContain('>Web app</h2>');
+        expect(web).toContain('data-browser-only');
         expect(web).toContain('href="https://editor.stagistic.app"');
         expect(web).toContain('Open in browser');
+        expect(web).toContain('data-browser-unavailable="mobile"');
+        expect(web).toContain('data-browser-unavailable="narrow"');
         expect(windows).toContain('>Windows</h2>');
         expect(windows).toContain('Not available yet.');
         expect(windows).toMatch(/<a href="https:\/\/feedback\.stagistic\.com"[^>]*>Tell us you need it\.<\/a>/);
@@ -106,6 +112,31 @@ describe('/download', () => {
     });
 });
 
+const readModuleScripts = (html: string): string => {
+    const inline = Array.from(html.matchAll(/<script type="module">([\s\S]*?)<\/script>/g), match => match[1]);
+    const visited = new Set<string>();
+    const queue = Array.from(html.matchAll(/<script type="module" src="([^"]+)"><\/script>/g), match => match[1].replace(/^\//, ''));
+    const external: string[] = [];
+
+    while (queue.length > 0) {
+        const rel = queue.shift();
+
+        if (!rel || visited.has(rel)) continue;
+
+        visited.add(rel);
+
+        const source = read(rel);
+
+        external.push(source);
+
+        for (const imported of source.matchAll(/from\s*["']\.\/([^"']+)["']/g)) {
+            queue.push(`_astro/${imported[1]}`);
+        }
+    }
+
+    return [...inline, ...external].join('\n');
+};
+
 describe('system-aware call to action', () => {
     const home = () => read('index.html');
 
@@ -129,12 +160,19 @@ describe('system-aware call to action', () => {
         }
     });
 
-    it('ships the detection script', () => {
-        // Astro inlines small scripts into the page.
-        const bundled = Array.from(home().matchAll(/<script type="module">([\s\S]*?)<\/script>/g), match => match[1]).join('\n');
+    it('ships the detection script and CSS availability gates', () => {
+        const bundled = readModuleScripts(home());
+        const cssPaths = Array.from(read('download.html').matchAll(/<link rel="stylesheet" href="([^"]+\.css)">/g)).map(m => m[1]);
+        const css = cssPaths.map(cssPath => read(cssPath.replace(/^\//, ''))).join('\n');
 
         expect(bundled).toContain('data-system-cta');
         expect(bundled).toContain('macOS');
+        expect(bundled).toContain('data-device-ready');
+        expect(css).toContain('[data-mac-only]');
+        expect(css).toContain('[data-mac-unavailable]');
+        expect(css).toContain('[data-browser-only]');
+        expect(css).toContain('[data-browser-unavailable=mobile]');
+        expect(css).toContain('[data-browser-unavailable=narrow]');
     });
 });
 

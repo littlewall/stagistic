@@ -68,6 +68,10 @@
     flex-direction: column;
 }
 
+.heroUnavailable {
+    margin-top: .75rem;
+}
+
 .heroMeta {
     margin-top: 1rem;
     font-family: var(--font-mono);

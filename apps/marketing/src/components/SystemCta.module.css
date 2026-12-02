@@ -30,6 +30,10 @@
     }
 }
 
+.unavailable {
+    margin-top: .75rem;
+}
+
 /* The Web app is not made for small screens, so the browser variant keeps its old behaviour: no primary button there. */
 @media (max-width: 62.4375em) {
     .browserPrimary {
