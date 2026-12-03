@@ -3,7 +3,7 @@ import type {
     ScriptDocument,
     ScriptSummaryMetadata,
 } from '@stagistic/script';
-import {useCallback} from 'react';
+import {useCallback, useRef} from 'react';
 
 import type {
     AppToastPayload,
@@ -11,7 +11,9 @@ import type {
 } from './types';
 
 interface SaveIndicatorControls {
-    startSaveIndicator: () => void,
+    /** Returns the finish function of exactly this save; it counts once. */
+    startSaveIndicator: () => (didSave: boolean) => void,
+    /** Finishes the oldest running save: used when a save ran out of time. */
     finishSaveIndicator: (didSave: boolean) => void,
 }
 
@@ -69,22 +71,39 @@ export const useScriptSaveHandlers = ({
         onSaveRefused,
     } = notifications;
     const {saveIndicatorControls} = state;
-    const {startSaveIndicator, finishSaveIndicator} = saveIndicatorControls;
+    const {startSaveIndicator: startAnySave} = saveIndicatorControls;
+    /*
+     * Document saves still running, oldest first. A save deadline belongs to a document save, so the
+     * timeout finishes the oldest of these, never a Board metadata save tracked by the same indicator.
+     */
+    const openDocumentSavesRef = useRef<Array<(didSave: boolean) => void>>([]);
+    const startSaveIndicator = useCallback(() => {
+        const finish = startAnySave();
+        const finishDocumentSave = (didSave: boolean) => {
+            openDocumentSavesRef.current = openDocumentSavesRef.current.filter(open => open !== finishDocumentSave);
+            finish(didSave);
+        };
+
+        openDocumentSavesRef.current.push(finishDocumentSave);
+
+        return finishDocumentSave;
+    }, [startAnySave]);
 
     const handleAutoSave = useCallback(async (value: ScriptDocument, metadata?: ScriptSummaryMetadata, expectedSettings?: EditorSettingsOverride | null) => {
         if (!currentScriptId || canSave?.() === false) {
             return false;
         }
 
+        const finishSave = startSaveIndicator();
+
         try {
-            startSaveIndicator();
             await scriptRepository.saveLatest(currentScriptId, value, metadata, expectedSettings);
-            finishSaveIndicator(true);
+            finishSave(true);
 
             return true;
         } catch (error) {
             if (isRefusal(error) && onSaveRefused?.()) {
-                finishSaveIndicator(false);
+                finishSave(false);
 
                 return false;
             }
@@ -96,7 +115,7 @@ export const useScriptSaveHandlers = ({
                 description: 'Changes were not saved.',
                 variant: 'error',
             });
-            finishSaveIndicator(false);
+            finishSave(false);
 
             return false;
         }
@@ -104,7 +123,6 @@ export const useScriptSaveHandlers = ({
         addToast,
         canSave,
         currentScriptId,
-        finishSaveIndicator,
         onSaveRefused,
         scriptRepository,
         setStorageError,
@@ -116,20 +134,21 @@ export const useScriptSaveHandlers = ({
             return false;
         }
 
+        const finishSave = startSaveIndicator();
+
         try {
-            startSaveIndicator();
             await scriptRepository.saveLatest(currentScriptId, value, metadata, expectedSettings);
             addToast({
                 title: 'Script saved',
                 description: currentScript.name,
                 variant: 'success',
             });
-            finishSaveIndicator(true);
+            finishSave(true);
 
             return true;
         } catch (error) {
             if (isRefusal(error) && onSaveRefused?.()) {
-                finishSaveIndicator(false);
+                finishSave(false);
 
                 return false;
             }
@@ -141,7 +160,7 @@ export const useScriptSaveHandlers = ({
                 description: 'Please try again.',
                 variant: 'error',
             });
-            finishSaveIndicator(false);
+            finishSave(false);
 
             return false;
         }
@@ -150,7 +169,6 @@ export const useScriptSaveHandlers = ({
         canSave,
         currentScript,
         currentScriptId,
-        finishSaveIndicator,
         onSaveRefused,
         scriptRepository,
         setStorageError,
@@ -165,10 +183,9 @@ export const useScriptSaveHandlers = ({
             description: 'Changes were not saved.',
             variant: 'error',
         });
-        finishSaveIndicator(false);
+        openDocumentSavesRef.current[0]?.(false);
     }, [
         addToast,
-        finishSaveIndicator,
         setStorageError,
     ]);
 

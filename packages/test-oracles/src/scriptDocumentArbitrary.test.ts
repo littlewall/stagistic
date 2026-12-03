@@ -74,9 +74,15 @@ describe('arbitraryScriptDocument', () => {
             fc.property(arbitraryScriptDocument, document => {
                 document.content.forEach(block => {
                     seen.add(`block:${block.type}`);
-                    (block.content ?? []).forEach(node => {
+                    (block.content ?? []).forEach((node, index, nodes) => {
+                        const isTag = (candidate?: ScriptNode) => candidate?.marks?.some(mark => mark.type === 'characterTag');
+
                         seen.add(`inline:${node.type}`);
                         (node.marks ?? []).forEach(mark => seen.add(`mark:${mark.type}`));
+
+                        if (isTag(node) && isTag(nodes[index - 1])) {
+                            seen.add('tag:split');
+                        }
                     });
                 });
             }),
@@ -98,6 +104,7 @@ describe('arbitraryScriptDocument', () => {
             'mark:italic',
             'mark:underline',
             'mark:characterTag',
+            'tag:split',
         ].forEach(key => expect(seen.has(key), key).toBe(true));
     });
 

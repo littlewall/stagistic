@@ -43,6 +43,35 @@ describe('renameCharacterInScriptDocument with tags', () => {
         // plain prose untouched
         expect(value.content[0].content?.[1]?.text).toBe(' waits for Anna.');
     });
+
+    it('writes the new name once when formatting splits the tag into two text nodes', () => {
+        const tagMark = {type: 'characterTag', attrs: {characterKey: 'ANNA', characterId: 'char-anna'}};
+        const doc: ScriptDocument = {
+            type: 'doc',
+            content: [
+                {
+                    type: 'stageDirection',
+                    attrs: {id: 'b1'},
+                    content: [
+                        {
+                            type: 'text',
+                            text: 'An',
+                            marks: [tagMark],
+                        },
+                        {
+                            type: 'text',
+                            text: 'na',
+                            marks: [{type: 'bold'}, tagMark],
+                        },
+                        {type: 'text', text: ' waits.'},
+                    ],
+                },
+            ],
+        };
+        const {value} = renameCharacterInScriptDocument(doc, 'Anna', 'Bella', name => name, {characterId: 'char-anna'});
+
+        expect(value.content[0].content?.map(child => child.text).join('')).toBe('Bella waits.');
+    });
 });
 
 describe('renameCharacterInScriptDocument cue delimiter', () => {

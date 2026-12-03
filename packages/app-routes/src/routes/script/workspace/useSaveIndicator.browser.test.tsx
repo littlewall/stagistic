@@ -155,4 +155,56 @@ describe('useSaveIndicator', () => {
         await expect(controls.trackSave(() => Promise.resolve('retried'))).resolves.toBe('retried');
         await waitForState('saved');
     });
+
+    it('does not finish a timed-out save a second time when it settles late', async () => {
+        mountHarness();
+        await waitForState('idle');
+
+        const controls = requireValue(latest);
+        const finishA = controls.startSaveIndicator();
+
+        // The save A gave up on: the timeout handler reports the failure.
+        controls.finishSaveIndicator(false);
+        await waitForState('error');
+
+        const finishB = controls.startSaveIndicator();
+
+        await waitForState('idle');
+
+        // A settles late; B is still in flight.
+        finishA(true);
+        await new Promise(resolve => window.setTimeout(resolve, 50));
+        expect(document.querySelector('[data-save-indicator-state]')?.textContent).not.toBe('saved');
+        await waitForState('saving');
+
+        finishB(true);
+        await waitForState('saved');
+    });
+
+    it('finishes a save at most once', async () => {
+        mountHarness();
+        await waitForState('idle');
+
+        const controls = requireValue(latest);
+        const finishA = controls.startSaveIndicator();
+
+        controls.startSaveIndicator();
+        finishA(true);
+        finishA(true);
+        await new Promise(resolve => window.setTimeout(resolve, 50));
+        expect(document.querySelector('[data-save-indicator-state]')?.textContent).not.toBe('saved');
+    });
+
+    it('keeps the error of a timed-out save that never settles', async () => {
+        mountHarness();
+        await waitForState('idle');
+
+        const controls = requireValue(latest);
+
+        controls.startSaveIndicator();
+        controls.finishSaveIndicator(false);
+        await waitForState('error');
+        await new Promise(resolve => window.setTimeout(resolve, 1500));
+        expect(document.querySelector('[data-save-indicator-state]')?.textContent).toBe('error');
+    });
 });

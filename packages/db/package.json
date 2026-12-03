@@ -1,6 +1,6 @@
 {
     "name": "@stagistic/db",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "private": true,
     "type": "module",
     "main": "./src/index.ts",
@@ -8,7 +8,7 @@
         ".": "./src/index.ts",
         "./pglite": "./src/pglite/index.ts",
         "./db-generation": "./src/pglite/dbGeneration.ts",
-        "./testing": "./src/testing/createTestDb.ts"
+        "./testing": "./src/testing/index.ts"
     },
     "dependencies": {
         "@electric-sql/pglite": "^0.3.15",

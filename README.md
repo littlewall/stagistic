@@ -94,6 +94,8 @@ moon run root:test
 moon run <project>:test-browser   # app-core, app-routes, editor, ui, web
 ```
 
+Dead-code analysis (`.fallowrc.json`) is run manually with `npx fallow`; it is not part of lint.
+
 ### Repository layout
 
 | Path                                       | Contents                                      |

@@ -1,5 +1,6 @@
 import {
     type ScriptRepository,
+    titlePageSettingsEqual,
     usePersistedDraft,
     useScriptTitlePageRecord,
 } from '@stagistic/app-core';
@@ -34,6 +35,7 @@ export const useTitlePageDraft = ({currentScriptId, repository}: UseTitlePageDra
         isHydrated: !record.isLoading,
         defaultValue: EMPTY_TITLE_PAGE,
         persist,
+        equals: titlePageSettingsEqual,
         toText: titlePageRescueText,
     });
     const {setDraft} = draft;

@@ -1,6 +1,6 @@
 [package]
 name = "stagistic-editor"
-version = "1.0.1"
+version = "1.0.2"
 description = "Stagistic Editor"
 edition = "2021"
 
@@ -29,6 +29,7 @@ libc = "0.2"
 fs2 = "0.4"
 
 [dev-dependencies]
+glob = "0.3"
 tempfile = "3"
 
 [features]

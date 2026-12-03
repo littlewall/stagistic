@@ -60,11 +60,22 @@ export interface HeaderFooterTextContext {
     pageNumber: number,
 }
 
+const HEADER_FOOTER_TOKEN_PATTERN = /\{\{(page_number|page|script_title|draft_date)\}\}/gu;
+
+/**
+ * One pass with a replacer function: a value is written as it is, so `$` in a
+ * title is not a replacement pattern and a token inside a value stays text.
+ */
 export const resolveHeaderFooterText = (
     text: string,
     ctx: HeaderFooterTextContext,
-): string => text
-    .replaceAll('{{page_number}}', `${ctx.pageNumber}.`)
-    .replaceAll('{{page}}', ctx.pageMark)
-    .replaceAll('{{script_title}}', ctx.scriptTitle || 'Untitled')
-    .replaceAll('{{draft_date}}', ctx.draftDate);
+): string => {
+    const values: Record<string, string> = {
+        page_number: `${ctx.pageNumber}.`,
+        page: ctx.pageMark,
+        script_title: ctx.scriptTitle || 'Untitled',
+        draft_date: ctx.draftDate,
+    };
+
+    return text.replace(HEADER_FOOTER_TOKEN_PATTERN, (token, name: string) => values[name] ?? token);
+};

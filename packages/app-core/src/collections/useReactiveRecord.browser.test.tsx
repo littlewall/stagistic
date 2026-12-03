@@ -90,6 +90,23 @@ describe('useReactiveRecord', () => {
         expect(first.save).not.toHaveBeenCalled();
     });
 
+    it('becomes ready again after its collection was cleaned up and resubscribed', async () => {
+        const store = createStore('Original');
+        const host = mount(store);
+
+        await vi.waitFor(() => expect(host.textContent).toContain('"title":"Original","isLoading":false'));
+        root?.unmount();
+        root = undefined;
+        // TanStack does this itself after gcTime without subscribers; the cached store outlives it.
+        await store.collection.cleanup();
+        expect(store.collection.status).toBe('cleaned-up');
+
+        const remounted = mount(store);
+
+        await vi.waitFor(() => expect(remounted.textContent).toContain('"title":"Original","isLoading":false'));
+        expect(store.collection.status).toBe('ready');
+    });
+
     it('exposes failed saves and source errors while retaining the confirmed record', async () => {
         const store = createStore('Confirmed');
         const host = mount(store);

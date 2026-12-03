@@ -39,8 +39,8 @@ fn main() {
         .setup(|app| {
             log::info!("Stagistic Editor {} started", app.package_info().version);
             let handle = app.handle().clone();
-            let broker = McpBroker::new(
-                stagistic_mcp_protocol::endpoint_path(),
+            let broker = McpBroker::with_candidates(
+                stagistic_mcp_protocol::endpoint_paths(),
                 Arc::new(move |request| {
                     handle
                         .emit_to(
@@ -58,6 +58,7 @@ fn main() {
             let state = Arc::new(McpState::new(broker, data_dir, app.path().resource_dir()?));
             app.manage(state.clone());
             app.manage(commands::ShutdownState::default());
+            app.manage(commands::PendingDeepLink::default());
             app.manage(menu::ZoomState::default());
             if state.data_dir.join("mcp/enabled").exists() {
                 tauri::async_runtime::spawn(async move {
@@ -125,6 +126,7 @@ fn main() {
             commands::desktop_open_external_url,
             commands::desktop_open_licenses,
             commands::desktop_set_menu_context,
+            commands::desktop_take_pending_deep_link,
             stagistic_editor::mcp::commands::mcp_status,
             stagistic_editor::mcp::commands::mcp_enable,
             stagistic_editor::mcp::commands::mcp_disable,
@@ -143,6 +145,10 @@ fn main() {
             tauri::RunEvent::Opened { urls } => {
                 for url in urls {
                     if url.scheme() == "stagistic" {
+                        // Kept for a page that is not listening yet (link launched the app).
+                        if let Some(pending) = app.try_state::<commands::PendingDeepLink>() {
+                            pending.store(url.to_string());
+                        }
                         if let Err(error) = app.emit("deep-link-open", url.as_str()) {
                             log::error!("Failed to emit deep-link event: {error}");
                         }
