@@ -1,6 +1,7 @@
 /*
- * Decides whether a visitor is on a Mac (not an iPhone or iPad), so the home page can offer the Mac
- * app first. Pure: the browser values are passed in, so tests cover every case without a browser.
+ * Decides whether a visitor is on a desktop browser (and specifically on a Mac), so pages can gate
+ * the Mac download and browser editor CTAs and explain why either is unavailable. Pure detection
+ * helpers take browser values as arguments so unit tests cover every device without a browser.
  */
 
 export interface SystemHints {
@@ -16,17 +17,27 @@ export interface SystemHints {
 
 const MOBILE_PATTERN = /iPhone|iPad|iPod|Android|Mobile/i;
 
-export const detectMacDesktop = (hints: SystemHints): boolean => {
+const claimsMacPlatform = (hints: SystemHints): boolean => hints.userAgentDataPlatform === 'macOS'
+    || (/^Mac/i).test(hints.platform)
+    || (/Macintosh/).test(hints.userAgent);
+
+export const detectDesktop = (hints: SystemHints): boolean => {
     if (hints.userAgentDataMobile) return false;
 
     if (MOBILE_PATTERN.test(hints.userAgent)) return false;
 
-    const claimsMac = hints.userAgentDataPlatform === 'macOS'
-        || (/^Mac/i).test(hints.platform)
-        || (/Macintosh/).test(hints.userAgent);
-
     // iPadOS asks for the desktop site and reports as a Mac, but it has a touch screen; Macs report none.
-    return claimsMac && hints.maxTouchPoints <= 1;
+    if (claimsMacPlatform(hints) && hints.maxTouchPoints > 1) return false;
+
+    return true;
+};
+
+export const detectMacDesktop = (hints: SystemHints): boolean => claimsMacPlatform(hints) && detectDesktop(hints);
+
+export const applyDeviceCapabilities = (root: HTMLElement, hints: SystemHints) => {
+    root.toggleAttribute('data-desktop', detectDesktop(hints));
+    root.toggleAttribute('data-mac-desktop', detectMacDesktop(hints));
+    root.setAttribute('data-device-ready', '');
 };
 
 interface NavigatorWithUserAgentData extends Navigator {

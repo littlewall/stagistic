@@ -5,6 +5,7 @@ import {
     MAC_REQUIREMENTS,
     WEB_APP_URL,
 } from '../data/site';
+import BrowserUnavailableNote from '../components/BrowserUnavailableNote.astro';
 import Layout from '../layouts/Layout.astro';
 import s from './index.module.css';
 import styles from './download.module.css';
@@ -55,15 +56,21 @@ const comparison = [
                     <h2 class={styles.columnTitle} id="download-mac">Mac app</h2>
                     <p class={styles.columnText}>Scripts are saved on your Mac, with automatic backups.</p>
                     <div class={styles.columnActions}>
-                        <a href={MAC_DOWNLOAD_PATH} class={s.btnPrimary}>Download for Mac</a>
-                        <p class={styles.note}>{MAC_REQUIREMENTS}</p>
+                        <div class={styles.macAvailable} data-mac-only>
+                            <a href={MAC_DOWNLOAD_PATH} class={s.btnPrimary} data-track-location="download_page">Download for Mac</a>
+                            <p class={styles.note}>{MAC_REQUIREMENTS}</p>
+                        </div>
+                        <p class={styles.unavailable} data-mac-unavailable>
+                            Not available on this device. Requires a Mac ({MAC_REQUIREMENTS}).
+                        </p>
                     </div>
                 </section>
                 <section class={styles.column} aria-labelledby="download-web" data-download-column="web">
                     <h2 class={styles.columnTitle} id="download-web">Web app</h2>
                     <p class={styles.columnText}>Nothing to install. Scripts are stored in your browser.</p>
                     <div class={styles.columnActions}>
-                        <a href={WEB_APP_URL} class={s.btnOutline}>Open in browser</a>
+                        <a href={WEB_APP_URL} class={s.btnOutline} data-browser-only data-track-location="download_page">Open in browser</a>
+                        <BrowserUnavailableNote />
                     </div>
                 </section>
                 <section class={styles.column} aria-labelledby="download-windows" data-download-column="windows">

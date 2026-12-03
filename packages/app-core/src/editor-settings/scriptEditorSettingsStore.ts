@@ -67,7 +67,8 @@ export const createScriptEditorSettingsStore = (
             : collection.insert({
                 scriptId,
                 settings,
-                formatTemplateId: nextTemplateId,
+                // The source reads "no template" as null; undefined would never match it and the save would time out.
+                formatTemplateId: nextTemplateId ?? null,
             });
 
         await transaction.isPersisted.promise;

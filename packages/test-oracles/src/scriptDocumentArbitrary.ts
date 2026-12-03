@@ -103,7 +103,8 @@ type StagePartBody =
         kind: 'tag',
         name: string,
         characterId: string | null,
-        emphasis: EmphasisMark[],
+        /* One entry per text node the tag is stored as; neighbours differ, so the nodes do not merge. */
+        pieces: EmphasisMark[][],
     }
     | {
         kind: 'music',
@@ -118,6 +119,39 @@ type StagePart = StagePartBody & {gap: boolean};
 const SEPARATOR: ScriptNode = {type: 'text', text: ' '};
 
 const arbitraryMusicTitle = fc.string({unit: 'grapheme-ascii', maxLength: 16});
+
+const sameEmphasis = (left: readonly EmphasisMark[], right: readonly EmphasisMark[]) => {
+    return left.length === right.length && left.every(mark => right.includes(mark));
+};
+
+/*
+ * A tag is mostly one text node; one in three is split into 2-3 nodes with different emphasis
+ * (part of the name bold, italic or underlined), which is how the editor stores a tag when a writer
+ * formats or comments on part of it.
+ */
+const arbitraryTagPieces: fc.Arbitrary<EmphasisMark[][]> = fc.oneof(
+    {
+        arbitrary: fc.oneof({arbitrary: fc.constant<EmphasisMark[]>([]), weight: 3}, {arbitrary: arbitraryEmphasis, weight: 1}).map(emphasis => [emphasis]),
+        weight: 2,
+    },
+    {
+        arbitrary: fc
+            .array(arbitraryEmphasis, {minLength: 2, maxLength: 3})
+            .filter(pieces => pieces.every((piece, index) => index === 0 || !sameEmphasis(pieces[index - 1], piece))),
+        weight: 1,
+    },
+);
+
+/* Cuts a name into `count` consecutive non-empty parts of near equal length. */
+const splitName = (name: string, count: number): string[] => {
+    const parts = Math.min(count, name.length);
+
+    return Array.from({length: parts}, (_unused, index) => {
+        const cutAt = (position: number) => Math.floor((position * name.length) / parts);
+
+        return name.slice(cutAt(index), cutAt(index + 1));
+    });
+};
 
 /*
  * Stage-direction content: text, character tags, music starts and music outs, in any order
@@ -141,7 +175,7 @@ const arbitraryStageParts: fc.Arbitrary<StagePart[]> = fc.array(
                         dottedName,
                     ),
                     characterId: fc.constantFrom(null, 'character-1', 'character-2'),
-                    emphasis: fc.oneof({arbitrary: fc.constant<EmphasisMark[]>([]), weight: 3}, {arbitrary: arbitraryEmphasis, weight: 1}),
+                    pieces: arbitraryTagPieces,
                 }),
                 weight: 2,
             },
@@ -167,19 +201,19 @@ const stagePartNodes = (part: StagePart, isLast: boolean): ScriptNode[] => {
     }
 
     if (part.kind === 'tag') {
-        return [
-            {
-                type: 'text',
-                text: part.name,
-                marks: [
-                    ...emphasisMarks(part.emphasis),
-                    {
-                        type: 'characterTag',
-                        attrs: {characterKey: part.name.toUpperCase(), characterId: part.characterId},
-                    },
-                ],
-            },
-        ];
+        const names = splitName(part.name, part.pieces.length);
+
+        return names.map((text, index): ScriptNode => ({
+            type: 'text',
+            text,
+            marks: [
+                ...emphasisMarks(part.pieces[index]),
+                {
+                    type: 'characterTag',
+                    attrs: {characterKey: part.name.toUpperCase(), characterId: part.characterId},
+                },
+            ],
+        }));
     }
 
     if (part.kind === 'out') {
@@ -304,6 +338,38 @@ export const arbitraryScriptDocument: fc.Arbitrary<ScriptDocument> = arbitraryDr
         })),
     };
 });
+
+const isTagText = (node: ScriptNode) => node.type === 'text' && node.marks?.some(mark => mark.type === 'characterTag');
+const tagIdOf = (node: ScriptNode) => node.marks?.find(mark => mark.type === 'characterTag')?.attrs?.characterId;
+
+/*
+ * The `.stagistic` text format writes a tag as one name and cannot carry emphasis on part of it
+ * (counterexample in packages/script/src/serialization/stagisticRoundTrip.property.test.ts), so the
+ * text-format oracle draws documents whose tags are one text node. Every other oracle uses
+ * `arbitraryScriptDocument`, where a tag may be split.
+ */
+const mergeSplitTags = (nodes: ScriptNode[]): ScriptNode[] => {
+    const merged: ScriptNode[] = [];
+
+    nodes.forEach(node => {
+        const last = merged.at(-1);
+
+        if (last && isTagText(last) && isTagText(node) && tagIdOf(last) === tagIdOf(node)) {
+            merged[merged.length - 1] = {...last, text: `${last.text}${node.text}`};
+
+            return;
+        }
+
+        merged.push(node);
+    });
+
+    return merged;
+};
+
+export const arbitraryTextFormatScriptDocument: fc.Arbitrary<ScriptDocument> = arbitraryScriptDocument.map(document => ({
+    ...document,
+    content: document.content.map(block => (block.content ? {...block, content: mergeSplitTags(block.content)} : block)),
+}));
 
 /* Non-empty, trimmed script title (an empty title is omitted from the file). */
 export const arbitraryScriptTitle: fc.Arbitrary<string> = fc

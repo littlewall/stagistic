@@ -1,7 +1,8 @@
 use stagistic_mcp_protocol::{ErrorCode, LocalRequest, ReadReply, REPLY_BYTES};
 use std::{
+    io::ErrorKind,
     os::unix::fs::{FileTypeExt, MetadataExt},
-    path::Path,
+    path::{Path, PathBuf},
     time::Duration,
 };
 use tokio::{
@@ -9,8 +10,11 @@ use tokio::{
     net::UnixStream,
 };
 
-pub async fn call_local(path: &Path, request: &LocalRequest) -> ReadReply {
-    match tokio::time::timeout(Duration::from_secs(12), exchange(path, request)).await {
+/// Asks the app through the first of `paths` that has a safe, answering socket.
+/// A path whose socket is missing, refuses connections or fails the owner/mode
+/// checks is skipped; any other failure is final.
+pub async fn call_local(paths: &[PathBuf], request: &LocalRequest) -> ReadReply {
+    match tokio::time::timeout(Duration::from_secs(12), exchange_first(paths, request)).await {
         Ok(Ok(reply)) => reply,
         Ok(Err(error))
             if matches!(
@@ -32,6 +36,34 @@ pub async fn call_local(path: &Path, request: &LocalRequest) -> ReadReply {
             "The local application did not respond in time.",
         ),
     }
+}
+
+async fn exchange_first(paths: &[PathBuf], request: &LocalRequest) -> std::io::Result<ReadReply> {
+    let mut failure: Option<std::io::Error> = None;
+    for path in paths {
+        match exchange(path, request).await {
+            Ok(reply) => return Ok(reply),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    ErrorKind::NotFound
+                        | ErrorKind::ConnectionRefused
+                        | ErrorKind::PermissionDenied
+                ) =>
+            {
+                // Keep the most telling skip: an unsafe endpoint over a missing one.
+                let more_telling = failure.as_ref().is_none_or(|kept| {
+                    kept.kind() != ErrorKind::PermissionDenied
+                        && error.kind() == ErrorKind::PermissionDenied
+                });
+                if more_telling {
+                    failure = Some(error);
+                }
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Err(failure.unwrap_or_else(|| std::io::Error::from(ErrorKind::NotFound)))
 }
 
 async fn exchange(path: &Path, request: &LocalRequest) -> std::io::Result<ReadReply> {

@@ -380,6 +380,26 @@ describe('reactive collection bridge', () => {
         expect(result.confirmed.getSnapshot().rows).toEqual([{id: 'row-1', title: 'External'}]);
     });
 
+    it('becomes ready again when it restarts after being cleaned up', async () => {
+        const source = createInMemoryReactiveQuerySource<Row>([{id: 'row-1', title: 'Original'}]);
+        const result = createReactiveCollection({
+            id: `restarted-${crypto.randomUUID()}`,
+            source,
+            getKey: row => row.id,
+        });
+
+        await result.collection.preload();
+        // TanStack does this itself once a collection had no subscriber for five minutes; stores are cached longer.
+        await result.collection.cleanup();
+        expect(result.collection.status).toBe('cleaned-up');
+
+        const subscription = result.collection.subscribeChanges(() => undefined);
+
+        await vi.waitFor(() => expect(result.collection.status).toBe('ready'));
+        expect(result.collection.get('row-1')?.title).toBe('Original');
+        subscription.unsubscribe();
+    });
+
     it('serializes rapid writes to one entity so the newest intent wins', async () => {
         const gates = [deferred(), deferred()];
         const persisted: string[] = [];

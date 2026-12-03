@@ -9,43 +9,41 @@ import {
 const SAVE_SLOW_INDICATOR_MS = 600;
 const SAVE_SUCCESS_INDICATOR_MS = 1200;
 
+/** Finishes one save; only the first call counts. */
+type FinishSave = (success: boolean) => void;
+
 type SaveIndicatorController = {
     saveIndicator: ScriptSyncState,
-    startSaveIndicator: () => void,
-    finishSaveIndicator: (success: boolean) => void,
+    /** Starts a save; the returned function finishes exactly that save, once. */
+    startSaveIndicator: () => FinishSave,
+    /**
+     * Finishes the oldest save still running. For a save that ran out of time:
+     * its own finish function is then a no-op, so it cannot end a later save.
+     */
+    finishSaveIndicator: FinishSave,
     trackSave: <T>(save: () => Promise<T>) => Promise<T>,
 };
 
 export const useSaveIndicator = (): SaveIndicatorController => {
     const [saveIndicator, setSaveIndicator] = useState<ScriptSyncState>('idle');
-    const pendingSaveRef = useRef(0);
+    const openSavesRef = useRef<Array<{finished: boolean}>>([]);
     const failedSaveRef = useRef(false);
     const slowSaveTimerRef = useRef<number | null>(null);
 
-    const startSaveIndicator = useCallback(() => {
-        pendingSaveRef.current += 1;
+    const settle = useCallback((save: {finished: boolean} | undefined, success: boolean) => {
+        if (save) {
+            if (save.finished) return;
 
-        if (pendingSaveRef.current > 1) return;
+            save.finished = true;
+            openSavesRef.current = openSavesRef.current.filter(open => open !== save);
+        }
 
-        failedSaveRef.current = false;
-        setSaveIndicator('idle');
-
-        slowSaveTimerRef.current = window.setTimeout(() => {
-            if (pendingSaveRef.current > 0 && !failedSaveRef.current) {
-                setSaveIndicator('saving');
-            }
-        }, SAVE_SLOW_INDICATOR_MS);
-    }, []);
-
-    const finishSaveIndicator = useCallback((success: boolean) => {
         if (!success) {
             failedSaveRef.current = true;
             setSaveIndicator('error');
         }
 
-        pendingSaveRef.current = Math.max(0, pendingSaveRef.current - 1);
-
-        if (pendingSaveRef.current === 0) {
+        if (openSavesRef.current.length === 0) {
             if (slowSaveTimerRef.current) {
                 window.clearTimeout(slowSaveTimerRef.current);
                 slowSaveTimerRef.current = null;
@@ -61,20 +59,43 @@ export const useSaveIndicator = (): SaveIndicatorController => {
         }
     }, []);
 
+    const startSaveIndicator = useCallback((): FinishSave => {
+        const save = {finished: false};
+
+        openSavesRef.current.push(save);
+
+        if (openSavesRef.current.length === 1) {
+            failedSaveRef.current = false;
+            setSaveIndicator('idle');
+
+            slowSaveTimerRef.current = window.setTimeout(() => {
+                if (openSavesRef.current.length > 0 && !failedSaveRef.current) {
+                    setSaveIndicator('saving');
+                }
+            }, SAVE_SLOW_INDICATOR_MS);
+        }
+
+        return success => settle(save, success);
+    }, [settle]);
+
+    const finishSaveIndicator = useCallback<FinishSave>(success => {
+        settle(openSavesRef.current[0], success);
+    }, [settle]);
+
     const trackSave = useCallback(async <T>(save: () => Promise<T>): Promise<T> => {
-        startSaveIndicator();
+        const finish = startSaveIndicator();
 
         try {
             const result = await save();
 
-            finishSaveIndicator(true);
+            finish(true);
 
             return result;
         } catch (error) {
-            finishSaveIndicator(false);
+            finish(false);
             throw error;
         }
-    }, [finishSaveIndicator, startSaveIndicator]);
+    }, [startSaveIndicator]);
 
     useEffect(() => {
         if (saveIndicator !== 'saved') {

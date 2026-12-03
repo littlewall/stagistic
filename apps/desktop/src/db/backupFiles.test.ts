@@ -42,6 +42,29 @@ describe('retention', () => {
         expect(staleBackups(names, now).toSorted()).toEqual(names.slice(0, 2));
     });
 
+    it('keeps the backup just written when the clock went back and 4 names are newer', () => {
+        // A time zone change or the end of daylight saving puts the new name below older ones.
+        const newer = Array.from({length: 4}, (_, index) => at(2026, 10, 25, 13, index));
+        const written = at(2026, 10, 25, 12);
+
+        expect(staleBackups([...newer, written], now, written)).toEqual([]);
+        expect(staleBackups([...newer, written], now)).toEqual([written]);
+    });
+
+    it('keeps every backup written under a later clock, not only the one just written', () => {
+        // The clock went back: backups written before it carry stamps after `now`.
+        const later = [
+            at(2026, 10, 25, 13, 5),
+            at(2026, 10, 25, 13, 4),
+            at(2026, 10, 25, 13, 3),
+            at(2026, 10, 25, 13, 2),
+            at(2026, 10, 25, 13, 1),
+        ];
+        const written = at(2026, 10, 25, 12);
+
+        expect(staleBackups([...later, written], now, written)).toEqual([]);
+    });
+
     it('keeps the newest backup of each of the 3 days before today', () => {
         const recent = [
             8,

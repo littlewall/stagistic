@@ -1,7 +1,7 @@
 import {
     arbitraryHostileText,
-    arbitraryScriptDocument,
     arbitraryScriptTitle,
+    arbitraryTextFormatScriptDocument,
     arbitraryTitlePage,
     normalizeScriptDocument,
     oracleParameters,
@@ -31,7 +31,7 @@ import {serializeStagistic} from './serializeStagistic';
 const EXPORT_DATE = new Date(2026, 0, 15);
 
 const arbitraryExport = fc.record({
-    document: arbitraryScriptDocument,
+    document: arbitraryTextFormatScriptDocument,
     title: arbitraryScriptTitle,
     titlePage: arbitraryTitlePage,
 });

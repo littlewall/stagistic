@@ -12,6 +12,9 @@ import {
 
 const ATTACHMENTS_DIR = 'attachments';
 
+/** Beside the attachments folder, not in it, so it never shows up as a blob key. */
+const MANIFEST_PATH = 'unreferenced-files.json';
+
 const pathFor = (key: string): string => `${ATTACHMENTS_DIR}/${key}`;
 
 /*
@@ -61,5 +64,17 @@ export class TauriFsFileStorage implements FileStorage {
         const entries = await readDir(ATTACHMENTS_DIR, {baseDir: BaseDirectory.AppData});
 
         return entries.filter(entry => entry.isFile).map(entry => entry.name);
+    }
+
+    async readManifest(): Promise<string | null> {
+        if (!await exists(MANIFEST_PATH, {baseDir: BaseDirectory.AppData})) {
+            return null;
+        }
+
+        return new TextDecoder().decode(await readFile(MANIFEST_PATH, {baseDir: BaseDirectory.AppData}));
+    }
+
+    async writeManifest(text: string): Promise<void> {
+        await writeFile(MANIFEST_PATH, new TextEncoder().encode(text), {baseDir: BaseDirectory.AppData});
     }
 }

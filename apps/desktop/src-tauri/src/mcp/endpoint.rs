@@ -25,7 +25,8 @@ pub async fn open_endpoint(path: &Path) -> io::Result<EndpointGuard> {
     match DirBuilder::new().mode(0o700).create(parent) {
         Ok(()) => (),
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => (),
-        Err(error) => return Err(error),
+        // Cannot be created: report it as an unusable location so the broker tries the next one.
+        Err(error) => return Err(io::Error::new(io::ErrorKind::PermissionDenied, error)),
     }
     let uid = unsafe { libc::getuid() };
     let dir = fs::symlink_metadata(parent)?;

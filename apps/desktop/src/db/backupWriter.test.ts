@@ -109,6 +109,16 @@ describe('createBackupWriter', () => {
         expect(await writer.writeIfChanged()).toBe(false);
     });
 
+    it('never prunes the backup it has just written, even when the clock went back', async () => {
+        const newer = Array.from({length: 4}, (_, index) => `stagistic-20261125-11${index}000.pgdata.gz`);
+        const {state, writer} = setup(newer);
+
+        // setup() writes at 10:00, before the four existing names.
+        await writer.writeAlways();
+
+        expect(state.files).toContain('stagistic-20261125-100000.pgdata.gz');
+    });
+
     it('prunes with the retention rules after writing', async () => {
         const old = Array.from({length: 4}, (_, index) => `stagistic-2026112${index}-000000.pgdata.gz`);
         const {state, writer} = setup(old);

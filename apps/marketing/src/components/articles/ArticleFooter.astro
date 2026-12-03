@@ -1,10 +1,13 @@
 ---
+import {WEB_APP_URL} from '../../data/site';
+import BrowserUnavailableNote from '../BrowserUnavailableNote.astro';
 import styles from './ArticleFooter.module.css';
 ---
 
 <footer class={styles.articleFooter}>
     <p class={styles.description}>Stagistic Editor is free and open source. Start writing without an account.</p>
-    <a href="https://editor.stagistic.app" class={styles.editorLink}>
+    <a href={WEB_APP_URL} class={styles.editorLink} data-browser-only data-track-location="article_footer">
         Open Stagistic Editor <span aria-hidden="true">→</span>
     </a>
+    <BrowserUnavailableNote class={styles.unavailable} />
 </footer>

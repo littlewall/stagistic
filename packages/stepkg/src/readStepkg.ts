@@ -10,6 +10,7 @@ import type {
     StepkgSnapshot,
 } from './contracts';
 import type {StepkgImportIssue} from './importContracts';
+import {readAssets} from './readAssets';
 import {readStepkgContainer} from './readContainer';
 import {readSceneCharacters} from './sceneCharacters';
 import {sha256Hex} from './sha256';
@@ -285,24 +286,7 @@ const assemblePackage = ({
         }
     });
 
-    const assets = new Map<string, Uint8Array>();
-
-    attachmentsFile.items.forEach(item => {
-        const content = files.get(item.assetPath);
-
-        if (!content) {
-            issues.push({
-                code: 'asset_missing',
-                stage: 'assets',
-                path: item.assetPath,
-                entity: {type: 'attachment', id: item.id},
-            });
-
-            return;
-        }
-
-        assets.set(item.assetPath, content);
-    });
+    const assets = readAssets(attachmentsFile.items, files, issues);
 
     if (issues.length > 0) return {ok: false, issues};
 

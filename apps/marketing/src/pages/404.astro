@@ -1,4 +1,6 @@
 ---
+import BrowserUnavailableNote from '../components/BrowserUnavailableNote.astro';
+import {WEB_APP_URL} from '../data/site';
 import Layout from '../layouts/Layout.astro';
 import s from './index.module.css';
 ---
@@ -20,10 +22,11 @@ import s from './index.module.css';
                         <a href="/" class={s.btnPrimary}>
                             Return to homepage
                         </a>
-                        <a href="https://editor.stagistic.app" class={s.btnOutline}>
+                        <a href={WEB_APP_URL} class={s.btnOutline} data-browser-only data-track-location="not_found">
                             Open editor
                         </a>
                     </div>
+                    <BrowserUnavailableNote class={s.heroUnavailable} />
                 </div>
             </div>
         </section>

@@ -42,10 +42,19 @@ export const createReactiveCollectionStatusStore = (): ReactiveCollectionStatusS
         listeners.forEach(listener => listener());
     };
 
+    const isWrite = (action: string) => action === 'insert' || action === 'update';
+
     const removeMutation = (
         entityKey: string | number,
         action: string,
     ) => snapshot.mutations.filter(mutation => mutation.entityKey !== entityKey || mutation.action !== action);
+
+    /*
+     * A success supersedes the failures it makes obsolete: a delete, every failure of the entity;
+     * an insert or update, a failed insert or update. A failed delete outlives a later update.
+     */
+    const isSuperseded = (succeeded: string, failed: string) => succeeded === 'delete'
+        || (isWrite(succeeded) && isWrite(failed));
 
     return {
         getSnapshot: () => snapshot,
@@ -67,9 +76,12 @@ export const createReactiveCollectionStatusStore = (): ReactiveCollectionStatusS
                 },
             ],
         }),
+        // Entity writes are serialized, so a success makes earlier superseded failures obsolete.
         finishMutation: (entityKey, action) => emit({
             ...snapshot,
-            mutations: removeMutation(entityKey, action),
+            mutations: removeMutation(entityKey, action).filter(mutation => mutation.entityKey !== entityKey
+                || mutation.status !== 'failed'
+                || !isSuperseded(action, mutation.action)),
         }),
         failMutation: (entityKey, action, error) => emit({
             ...snapshot,

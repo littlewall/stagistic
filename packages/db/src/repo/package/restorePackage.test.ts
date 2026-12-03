@@ -188,7 +188,7 @@ describe('restoreScriptFromPackage', () => {
         expect(restored?.comments).toEqual({threads: [], messages: []});
         expect(await fileStorage.get(oldAttachmentKey)).not.toBeNull();
 
-        await repository.collectUnreferencedFiles({minAgeMs: 0});
+        await repository.collectUnreferencedFiles({minAgeMs: 0, graceMs: 0});
 
         expect(await fileStorage.get(oldAttachmentKey)).toBeNull();
     });

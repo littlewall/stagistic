@@ -31,3 +31,7 @@
         outline-offset: 4px;
     }
 }
+
+.unavailable {
+    margin-top: .5rem;
+}

@@ -84,4 +84,18 @@ describe('resolveHeaderFooterText', () => {
         expect(resolveHeaderFooterText('{{script_title}}', {...ctx, scriptTitle: ''}))
             .toBe('Untitled');
     });
+
+    it.each([
+        'Make $$$',
+        'Rock $& Roll',
+        'Before $` after',
+        'Before $\' after',
+    ])('prints the title %s as written', scriptTitle => {
+        expect(resolveHeaderFooterText('<{{script_title}}>', {...ctx, scriptTitle})).toBe(`<${scriptTitle}>`);
+    });
+
+    it('does not read a token inside the title', () => {
+        expect(resolveHeaderFooterText('{{script_title}}', {...ctx, scriptTitle: 'The {{draft_date}} Show'}))
+            .toBe('The {{draft_date}} Show');
+    });
 });
