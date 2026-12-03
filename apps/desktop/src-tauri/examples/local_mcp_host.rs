@@ -1,13 +1,13 @@
 // Test-only adapter: production broker and socket, stdin/stdout instead of WebView IPC.
 use stagistic_editor::mcp::broker::McpBroker;
-use stagistic_mcp_protocol::{endpoint_path, UiReply};
+use stagistic_mcp_protocol::{endpoint_paths, UiReply};
 use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, BufReader};
 
 #[tokio::main]
 async fn main() {
-    let broker = McpBroker::new(
-        endpoint_path(),
+    let broker = McpBroker::with_candidates(
+        endpoint_paths(),
         Arc::new(|request| {
             println!("{}", serde_json::to_string(&request).unwrap());
             Ok(())

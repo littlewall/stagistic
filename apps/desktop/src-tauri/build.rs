@@ -19,6 +19,7 @@ fn main() {
             "desktop_open_external_url",
             "desktop_open_licenses",
             "desktop_set_menu_context",
+            "desktop_take_pending_deep_link",
         ]),
     ))
     .expect("Failed to build Tauri manifest")

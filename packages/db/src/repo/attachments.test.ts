@@ -56,6 +56,18 @@ class TrackingFileStorage implements FileStorage {
     listKeys() {
         return Promise.resolve([...this.blobs.keys()]);
     }
+
+    manifest: string | null = null;
+
+    readManifest() {
+        return Promise.resolve(this.manifest);
+    }
+
+    writeManifest(text: string) {
+        this.manifest = text;
+
+        return Promise.resolve();
+    }
 }
 
 const setup = async (fileStorage: FileStorage = new InMemoryFileStorage()) => {
@@ -93,7 +105,7 @@ const setup = async (fileStorage: FileStorage = new InMemoryFileStorage()) => {
         musicId,
         handlers,
         fileStorage,
-        collectUnreferencedFiles: () => collect({minAgeMs: 0}),
+        collectUnreferencedFiles: () => collect({minAgeMs: 0, graceMs: 0}),
     };
 };
 

@@ -8,7 +8,7 @@
         ".": "./src/index.ts",
         "./pglite": "./src/pglite/index.ts",
         "./db-generation": "./src/pglite/dbGeneration.ts",
-        "./testing": "./src/testing/createTestDb.ts"
+        "./testing": "./src/testing/index.ts"
     },
     "dependencies": {
         "@electric-sql/pglite": "^0.3.15",

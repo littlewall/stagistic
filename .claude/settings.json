@@ -7,6 +7,11 @@
                         "type": "command",
                         "command": "cd \"${CLAUDE_PROJECT_DIR:-.}\" && node tools/agent-flows/bin/upstream.mjs session-start",
                         "timeout": 20
+                    },
+                    {
+                        "type": "command",
+                        "command": "cd \"${CLAUDE_PROJECT_DIR:-.}\" && node tools/agent-flows/bin/lockfile-drift.mjs .",
+                        "timeout": 10
                     }
                 ]
             }

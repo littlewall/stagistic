@@ -1,7 +1,7 @@
 use rmcp::{model::*, service::RequestContext, ErrorData, RoleServer, ServerHandler};
 use serde_json::{json, Value};
 use stagistic_mcp_protocol::{
-    endpoint_path, parse_request, tool_definitions, ErrorCode, ReadReply, PROTOCOL_VERSION,
+    endpoint_paths, parse_request, tool_definitions, ErrorCode, ReadReply, PROTOCOL_VERSION,
 };
 
 pub struct StagisticServer;
@@ -40,7 +40,7 @@ impl ServerHandler for StagisticServer {
     ) -> Result<CallToolResponse, ErrorData> {
         let raw = json!({"protocol_version": PROTOCOL_VERSION, "operation": {"tool": request.name, "arguments": request.arguments.unwrap_or_default()}});
         let reply = match parse_request(raw.to_string().as_bytes()) {
-            Ok(request) => crate::transport::call_local(&endpoint_path(), &request).await,
+            Ok(request) => crate::transport::call_local(&endpoint_paths(), &request).await,
             Err(code) => ReadReply::error(
                 if code == "VERSION_MISMATCH" {
                     ErrorCode::VersionMismatch

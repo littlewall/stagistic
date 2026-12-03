@@ -62,6 +62,12 @@ export const createScriptsStore = (repository: ScriptRepository) => {
                 } finally {
                     pendingInserts.delete(script.id);
                 }
+
+                /*
+                 * The repository decides part of a new script (a copy starts without the source's
+                 * subtitle, active block and revision), so confirm against what it stored.
+                 */
+                return await repository.getScriptSummary(script.id) ?? undefined;
             },
             update: async (original, modified, changes) => {
                 if ('activeBlockId' in changes) {

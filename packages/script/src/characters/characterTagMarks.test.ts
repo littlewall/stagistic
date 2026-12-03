@@ -13,6 +13,7 @@ import {
     collectCharacterTags,
     countCharacterTagsByKey,
     mapCharacterTagMarks,
+    renameCharacterTagsInNode,
 } from './characterTagMarks';
 
 const tagMark = (key: string, characterId: string | null) => ({
@@ -110,5 +111,87 @@ describe('characterTagMarks', () => {
         expect(collectCharacterTagRefByKey(next)).toEqual({ANNA: 'char-anna-2'});
         // original untouched
         expect(collectCharacterTagRefByKey(block())).toEqual({ANNA: 'char-anna'});
+    });
+});
+
+/*
+ * Formatting or a comment on part of a tag makes the editor store that one tag as several
+ * text nodes. "Anna" with a bold second half is the smallest case.
+ */
+const splitTagBlock = (
+    characterId: string | null,
+    [head, tail]: [string, string] = ['An', 'na'],
+): ScriptNode => {
+    const key = `${head}${tail}`.toUpperCase();
+
+    return {
+        type: 'stageDirection',
+        attrs: {id: 'b4'},
+        content: [
+            {
+                type: 'text',
+                text: head,
+                marks: [tagMark(key, characterId)],
+            },
+            {
+                type: 'text',
+                text: tail,
+                marks: [{type: 'bold'}, tagMark(key, characterId)],
+            },
+            {type: 'text', text: ' waits.'},
+        ],
+    };
+};
+
+describe('a tag stored as several text nodes', () => {
+    it('renames a confirmed tag once, keeping the marks of its first text node', () => {
+        const next = renameCharacterTagsInNode(splitTagBlock('char-anna'), {
+            fromKey: 'ANNA',
+            newName: 'Bella',
+            characterId: 'char-anna',
+        });
+
+        expect(next.content).toEqual([
+            {
+                type: 'text',
+                text: 'Bella',
+                marks: [tagMark('BELLA', 'char-anna')],
+            },
+            {type: 'text', text: ' waits.'},
+        ]);
+    });
+
+    it('renames an unconfirmed tag by the key of its whole text', () => {
+        const next = renameCharacterTagsInNode(splitTagBlock(null), {fromKey: 'ANNA', newName: 'Bella'});
+
+        expect(next.content?.map(child => child.text)).toEqual(['Bella', ' waits.']);
+    });
+
+    it('leaves a tag alone when only part of its text matches the renamed key', () => {
+        const node = splitTagBlock(null, ['Mari', 'anna']);
+
+        expect(renameCharacterTagsInNode(node, {fromKey: 'ANNA', newName: 'Bella'})).toBe(node);
+    });
+
+    it('patches every text node of a tag matched by its whole key', () => {
+        const next = mapCharacterTagMarks(splitTagBlock(null), tag => {
+            return tag.key === 'ANNA' ? {characterId: 'char-anna'} : null;
+        });
+
+        expect(collectCharacterTags(next)).toEqual([
+            {
+                key: 'ANNA',
+                characterId: 'char-anna',
+                text: 'Anna',
+            },
+        ]);
+    });
+
+    it('does not patch part of a tag as another character', () => {
+        const node = splitTagBlock(null, ['Mari', 'anna']);
+
+        expect(mapCharacterTagMarks(node, tag => {
+            return tag.key === 'ANNA' ? {characterId: 'char-anna'} : null;
+        })).toBe(node);
     });
 });

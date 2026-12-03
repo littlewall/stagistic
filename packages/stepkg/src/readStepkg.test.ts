@@ -281,4 +281,75 @@ describe('readStepkg', () => {
 
         if (!result.ok) expect(result.issues.some(issue => issue.code === 'asset_missing')).toBe(true);
     });
+
+    it('reports asset_size_mismatch when the byte length of an asset differs from sizeBytes', async () => {
+        /*
+         * Hand-built package: manifest.files is empty (skips the checksum loop entirely), so this
+         * exercises the assets stage. Export refuses such an attachment, so import must too.
+         */
+        const manifest = {
+            format: 'stagistic-package',
+            formatVersion: 1,
+            documentSchemaVersion: 3,
+            createdAt: '2026-09-18T12:00:00.000Z',
+            generator: {name: 'Stagistic', version: '0.0.0'},
+            script: {
+                id: 's1',
+                title: 'T',
+                updatedAt: '2026-09-18T11:00:00.000Z',
+            },
+            entrypoints: {document: 'document.json', text: 'script.stagistic'},
+            files: [],
+        };
+        const entries: Record<string, Uint8Array> = {
+            'manifest.json': encoder.encode(JSON.stringify(manifest)),
+            'document.json': encoder.encode(JSON.stringify(createEmptyScriptDocument())),
+            'data/script.json': encoder.encode(JSON.stringify({
+                id: 's1',
+                title: 'T',
+                subtitle: null,
+                createdAt: 'x',
+                updatedAt: 'x',
+            })),
+            'data/title-page.json': encoder.encode('{}'),
+            'data/settings.json': encoder.encode('{}'),
+            'data/characters.json': encoder.encode(JSON.stringify({
+                characters: [],
+                groups: [],
+                genderOptions: [],
+            })),
+            'data/music.json': encoder.encode(JSON.stringify({items: []})),
+            'data/scenes.json': encoder.encode(JSON.stringify({scenes: [], locations: []})),
+            'assets/att-1/score.pdf': encoder.encode('ab'),
+            'data/attachments.json': encoder.encode(
+                JSON.stringify({
+                    items: [
+                        {
+                            id: 'att-1',
+                            filename: 'score.pdf',
+                            mimeType: 'application/pdf',
+                            sizeBytes: 3,
+                            assetPath: 'assets/att-1/score.pdf',
+                            createdAt: 'x',
+                            updatedAt: 'x',
+                        },
+                    ],
+                    bindings: [],
+                }),
+            ),
+        };
+        const result = await readStepkg(zipSync(entries));
+
+        expect(result.ok).toBe(false);
+
+        if (!result.ok) expect(result.issues).toEqual([
+            expect.objectContaining({
+                code: 'asset_size_mismatch',
+                stage: 'assets',
+                path: 'assets/att-1/score.pdf',
+                entity: {type: 'attachment', id: 'att-1'},
+                details: {expectedSize: 3, actualSize: 2},
+            }),
+        ]);
+    });
 });

@@ -3,6 +3,8 @@ import {uuidv7} from '@stagistic/shared';
 
 const DB_NAME = 'stagistic-files';
 const STORE = 'files';
+/** Record id of the unreferenced-files manifest; not a blob key. */
+const MANIFEST_ID = 'unreferenced-files-manifest';
 
 const openDatabase = (): Promise<IDBDatabase> => new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, 1);
@@ -65,6 +67,16 @@ export class IndexedDbFileStorage implements FileStorage {
     async listKeys(): Promise<string[]> {
         const keys = await runTransaction('readonly', store => store.getAllKeys());
 
-        return (keys ?? []).map(String);
+        return (keys ?? []).map(String).filter(key => key !== MANIFEST_ID);
+    }
+
+    async readManifest(): Promise<string | null> {
+        const record = await runTransaction<{id: string, text?: string}>('readonly', store => store.get(MANIFEST_ID));
+
+        return record?.text ?? null;
+    }
+
+    async writeManifest(text: string): Promise<void> {
+        await runTransaction('readwrite', store => store.put({id: MANIFEST_ID, text}));
     }
 }

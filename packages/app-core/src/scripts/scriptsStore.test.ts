@@ -38,6 +38,7 @@ type ScriptsStoreRepository = Pick<
     | 'allocateScriptId'
     | 'createScriptWithId'
     | 'duplicateScriptWithId'
+    | 'getScriptSummary'
     | 'renameScript'
     | 'renameScriptTitle'
     | 'deleteScript'
@@ -76,14 +77,18 @@ const createRepository = () => {
                 throw new Error('missing source');
             }
 
+            // Like duplicateScriptRows: a copy starts without the source's subtitle and active block.
             await replaceRow({
                 ...sourceRow,
                 id: input.targetScriptId,
                 title: input.title,
+                subtitle: null,
+                activeBlockId: null,
                 createdAt: input.timestamp ?? 1,
                 updatedAt: input.timestamp ?? 1,
             });
         },
+        getScriptSummary: async id => (await source.read()).find(row => row.id === id) ?? null,
         renameScript: async (id, input) => {
             const rows = await source.read();
             const row = rows.find(value => value.id === id);
@@ -154,7 +159,9 @@ describe('scripts store', () => {
         expect(createdId).toBe('allocated-1');
         expect(duplicateId).toBe('allocated-2');
         expect(store.scriptsCollection.get(createdId)?.title).toBe('Created');
-        expect(store.scriptsCollection.get(duplicateId)?.title).toBe('Duplicate');
+        expect(store.scriptsCollection.get(createdId)?.activeBlockId).toBeTruthy();
+        // The copy is confirmed with the values the repository stored, not the optimistic ones.
+        expect(store.scriptsCollection.get(duplicateId)).toMatchObject({title: 'Duplicate', activeBlockId: null});
 
         await store.scriptsStore.deleteScript(createdId);
 

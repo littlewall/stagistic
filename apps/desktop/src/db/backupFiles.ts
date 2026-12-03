@@ -79,12 +79,22 @@ const dayKey = (date: Date) => date.getFullYear() * 10_000 + (date.getMonth() + 
  * - recent: the newest 4 periodic backups
  * - daily: the newest periodic backup of each of the 3 calendar days (local time) before today
  * - pre-migration: every one of the last 14 days, and always the newest
- * Normally at most 8 files; temporarily up to 10 (an update that fixes a previous one). Returns the names to delete; unrelated files are never listed.
+ * - just written: names carry local time, so after the clock goes back (time zone change, end of
+ *   daylight saving) a new backup sorts below older ones; it is the only one with the current data
+ * - later than `now`: written under a later clock; ranked above the just-written one, they may hold
+ *   data newer than the surviving ones, so none of them is pruned until the clock catches up
+ * Normally at most 8 files; temporarily more after a clock change. Returns the names to delete; unrelated files are never listed.
  */
-export const staleBackups = (names: string[], now: Date): string[] => {
+export const staleBackups = (names: string[], now: Date, justWritten?: string): string[] => {
     const entries = parseBackups(names);
     const periodic = entries.filter(entry => entry.kind === 'periodic');
-    const keep = new Set<string>();
+    const keep = new Set<string>(justWritten ? [justWritten] : []);
+
+    for (const entry of entries) {
+        if (entry.time.getTime() > now.getTime()) {
+            keep.add(entry.name);
+        }
+    }
 
     for (const entry of periodic.slice(0, RECENT_BACKUPS)) {
         keep.add(entry.name);

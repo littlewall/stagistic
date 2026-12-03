@@ -150,3 +150,132 @@ async fn rejects_late_generation_replies_and_routes_live_responses() {
     broker.disable().await;
     assert!(!dir.path().join("run.sock").exists());
 }
+
+#[tokio::test]
+async fn replies_when_the_client_closes_its_write_side_after_the_request() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    let dir = private_dir();
+    let path = dir.path().join("run.sock");
+    let (send, mut receive) = tokio::sync::mpsc::unbounded_channel();
+    let broker = McpBroker::new(
+        path.clone(),
+        Arc::new(move |request| send.send(request).map_err(|_| ())),
+    );
+    broker.enable().await.unwrap();
+    broker.attach();
+    let answering = broker.clone();
+    tokio::spawn(async move {
+        let ui = receive.recv().await.unwrap();
+        // The UI answers after the client's end of input has been seen.
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        answering
+            .submit_reply(UiReply {
+                generation: ui.generation,
+                request_id: ui.request_id,
+                reply: ReadReply::Success {
+                    ok: true,
+                    page: stagistic_mcp_protocol::ReadPage {
+                        format: "metadata".into(),
+                        scope: serde_json::json!({"kind":"library"}),
+                        revision: "r".into(),
+                        items: vec![],
+                        next_cursor: None,
+                        incomplete: false,
+                    },
+                },
+            })
+            .unwrap();
+    });
+    let mut client = tokio::net::UnixStream::connect(&path).await.unwrap();
+    client
+        .write_all(
+            b"{\"protocol_version\":1,\"operation\":{\"tool\":\"list_scripts\",\"arguments\":{}}}\n",
+        )
+        .await
+        .unwrap();
+    client.shutdown().await.unwrap();
+    let mut line = String::new();
+    tokio::time::timeout(
+        std::time::Duration::from_secs(3),
+        BufReader::new(client).read_line(&mut line),
+    )
+    .await
+    .expect("no reply after the client closed its write side")
+    .unwrap();
+    let reply: ReadReply = serde_json::from_str(&line).unwrap();
+    assert!(matches!(reply, ReadReply::Success { .. }), "{line}");
+    broker.disable().await;
+}
+
+fn candidates_broker(paths: Vec<std::path::PathBuf>) -> Arc<McpBroker> {
+    McpBroker::with_candidates(paths, Arc::new(|_| Ok(())))
+}
+
+#[tokio::test]
+async fn binds_the_first_candidate_and_leaves_the_others_alone() {
+    let first = private_dir();
+    let second = private_dir();
+    let broker = candidates_broker(vec![
+        first.path().join("run.sock"),
+        second.path().join("run.sock"),
+    ]);
+    broker.enable().await.unwrap();
+    assert!(first.path().join("run.sock").exists());
+    assert!(!second.path().join("run.sock").exists());
+    broker.disable().await;
+}
+
+#[tokio::test]
+async fn falls_back_when_the_first_folder_has_the_wrong_mode() {
+    use std::os::unix::fs::PermissionsExt;
+    let squatted = private_dir();
+    std::fs::set_permissions(squatted.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let second = private_dir();
+    let broker = candidates_broker(vec![
+        squatted.path().join("run.sock"),
+        second.path().join("run.sock"),
+    ]);
+    broker.enable().await.unwrap();
+    assert!(!squatted.path().join("run.sock").exists());
+    assert!(second.path().join("run.sock").exists());
+    broker.disable().await;
+}
+
+#[tokio::test]
+async fn falls_back_when_the_first_folder_cannot_be_created() {
+    let base = private_dir();
+    let second = private_dir();
+    let broker = candidates_broker(vec![
+        base.path().join("missing-parent/stagistic-mcp/run.sock"),
+        second.path().join("run.sock"),
+    ]);
+    broker.enable().await.unwrap();
+    assert!(second.path().join("run.sock").exists());
+    broker.disable().await;
+}
+
+#[tokio::test]
+async fn does_not_fall_back_when_another_instance_holds_the_first_endpoint() {
+    let first = private_dir();
+    let second = private_dir();
+    let paths = vec![
+        first.path().join("run.sock"),
+        second.path().join("run.sock"),
+    ];
+    let running = candidates_broker(paths.clone());
+    running.enable().await.unwrap();
+    let other = candidates_broker(paths);
+    assert!(other.enable().await.is_err());
+    assert!(!second.path().join("run.sock").exists());
+    running.disable().await;
+}
+
+#[tokio::test]
+async fn enable_fails_when_no_candidate_is_usable() {
+    use std::os::unix::fs::PermissionsExt;
+    let squatted = private_dir();
+    std::fs::set_permissions(squatted.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let broker = candidates_broker(vec![squatted.path().join("run.sock")]);
+    assert!(broker.enable().await.is_err());
+    assert!(!broker.enabled());
+}

@@ -57,4 +57,6 @@ export const createReadThroughFileStorage = (fileStorage: FileStorage): FileStor
     get: key => fileStorage.get(key),
     delete: () => Promise.resolve(),
     listKeys: () => Promise.resolve([]),
+    readManifest: () => Promise.resolve(null),
+    writeManifest: () => Promise.resolve(),
 });

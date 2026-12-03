@@ -47,62 +47,77 @@ const readTagCharacterId = (mark: InlineMark | undefined): string | null => {
     return typeof raw === 'string' && raw.length > 0 ? raw : null;
 };
 
+interface CharacterTagRun {
+    /** Index of the run's first text node in the block content. */
+    start: number,
+    /** Index after the run's last text node. */
+    end: number,
+    text: string,
+    characterId: string | null,
+}
+
 /**
- * Collects each tagged span in a block as one per-occurrence tag.
- * Consecutive text nodes that carry a characterTag mark with the same
- * characterId are coalesced into a single tag; the key is re-derived from
- * the visible text (the name is the source of truth, not the stale attr).
+ * One tag is one run: consecutive text nodes that carry a characterTag mark
+ * with the same characterId. Other marks (bold, a comment anchor) on part of
+ * a tag make the editor store it as several text nodes, so every reader and
+ * writer of tags must work on runs, never on single text nodes.
  */
-export const collectCharacterTags = (blockNode: ScriptNode): CharacterTagRef[] => {
-    const content = Array.isArray(blockNode.content) ? blockNode.content : [];
-    const tags: CharacterTagRef[] = [];
-    let runText = '';
-    let runCharacterId: string | null = null;
-    let inRun = false;
+const collectCharacterTagRuns = (content: ScriptNode[]): CharacterTagRun[] => {
+    const runs: CharacterTagRun[] = [];
+    let current: CharacterTagRun | null = null;
 
-    const flush = () => {
-        if (!inRun) {
-            return;
-        }
-
-        const key = normalizeCharacterTagKey(runText);
-
-        if (key.length > 0) {
-            tags.push({
-                key,
-                characterId: runCharacterId,
-                text: runText,
-            });
-        }
-
-        runText = '';
-        runCharacterId = null;
-        inRun = false;
-    };
-
-    content.forEach(child => {
+    content.forEach((child, index) => {
         const mark = findTagMark(child);
 
         if (!mark || typeof child.text !== 'string') {
-            flush();
+            current = null;
 
             return;
         }
 
         const characterId = readTagCharacterId(mark);
 
-        if (inRun && characterId !== runCharacterId) {
-            flush();
+        if (current?.characterId === characterId) {
+            current.end = index + 1;
+            current.text += child.text;
+
+            return;
         }
 
-        inRun = true;
-        runCharacterId = characterId;
-        runText += child.text;
+        current = {
+            start: index,
+            end: index + 1,
+            text: child.text,
+            characterId,
+        };
+        runs.push(current);
     });
 
-    flush();
+    return runs;
+};
 
-    return tags;
+const withTagMarkAttrs = (node: ScriptNode, attrs: Record<string, unknown>): ScriptNode => ({
+    ...node,
+    marks: (node.marks ?? []).map(mark => {
+        return mark.type === CHARACTER_TAG_MARK_NAME ? {...mark, attrs: {...mark.attrs, ...attrs}} : mark;
+    }),
+});
+
+/**
+ * Collects each tagged span in a block as one per-occurrence tag. The key is
+ * re-derived from the visible text of the whole run (the name is the source
+ * of truth, not the stale attr).
+ */
+export const collectCharacterTags = (blockNode: ScriptNode): CharacterTagRef[] => {
+    const content = Array.isArray(blockNode.content) ? blockNode.content : [];
+
+    return collectCharacterTagRuns(content)
+        .map(run => ({
+            key: normalizeCharacterTagKey(run.text),
+            characterId: run.characterId,
+            text: run.text,
+        }))
+        .filter(tag => tag.key.length > 0);
 };
 
 export const countCharacterTagsByKey = (blockNode: ScriptNode): Map<string, number> => {
@@ -128,50 +143,42 @@ export const collectCharacterTagRefByKey = (blockNode: ScriptNode): Record<strin
 };
 
 /**
- * Returns a new block node with each characterTag mark's attrs patched by
- * `patch(tag)`. Returning null leaves that mark unchanged. Immutable.
+ * Returns a new block node with the characterTag mark attrs of each tag
+ * patched by `patch(tag)`. Returning null leaves that tag unchanged. Immutable.
  */
 export const mapCharacterTagMarks = (
     blockNode: ScriptNode,
     patch: (tag: CharacterTagRef) => Partial<{characterId: string | null}> | null,
 ): ScriptNode => {
-    if (!Array.isArray(blockNode.content)) {
+    const {content} = blockNode;
+
+    if (!Array.isArray(content)) {
         return blockNode;
     }
 
-    let changed = false;
-    const nextContent = blockNode.content.map(child => {
-        const mark = findTagMark(child);
+    const patchedByIndex = new Map<number, ScriptNode>();
 
-        if (!mark || typeof child.text !== 'string') {
-            return child;
-        }
-
-        const tag: CharacterTagRef = {
-            key: normalizeCharacterTagKey(child.text),
-            characterId: readTagCharacterId(mark),
-            text: child.text,
-        };
-        const result = patch(tag);
-
-        if (!result || !('characterId' in result) || result.characterId === tag.characterId) {
-            return child;
-        }
-
-        changed = true;
-
-        const nextMarks = (child.marks ?? []).map(existing => {
-            if (existing.type !== CHARACTER_TAG_MARK_NAME) {
-                return existing;
-            }
-
-            return {...existing, attrs: {...existing.attrs, [CHARACTER_TAG_ID_ATTR]: result.characterId}};
+    collectCharacterTagRuns(content).forEach(run => {
+        const result = patch({
+            key: normalizeCharacterTagKey(run.text),
+            characterId: run.characterId,
+            text: run.text,
         });
 
-        return {...child, marks: nextMarks};
+        if (!result || !('characterId' in result) || result.characterId === run.characterId) {
+            return;
+        }
+
+        for (let index = run.start; index < run.end; index += 1) {
+            patchedByIndex.set(index, withTagMarkAttrs(content[index], {[CHARACTER_TAG_ID_ATTR]: result.characterId}));
+        }
     });
 
-    return changed ? {...blockNode, content: nextContent} : blockNode;
+    if (patchedByIndex.size === 0) {
+        return blockNode;
+    }
+
+    return {...blockNode, content: content.map((child, index) => patchedByIndex.get(index) ?? child)};
 };
 
 interface RenameCharacterTagsArgs {
@@ -184,9 +191,9 @@ interface RenameCharacterTagsArgs {
 }
 
 /**
- * Rewrites the text + key of characterTag-marked spans that match the
- * renamed character. The editor commits each tag as one contiguous marked
- * text node, so a per-text-node rewrite is correct. Immutable.
+ * Rewrites the text + key of the tags that match the renamed character. A tag
+ * stored as several text nodes becomes one: the new name takes the marks of
+ * the first node, as replacing the range in the editor does. Immutable.
  */
 export const renameCharacterTagsInNode = (
     blockNode: ScriptNode,
@@ -196,46 +203,36 @@ export const renameCharacterTagsInNode = (
         characterId,
     }: RenameCharacterTagsArgs,
 ): ScriptNode => {
-    if (!Array.isArray(blockNode.content) || newName.length === 0) {
+    const {content} = blockNode;
+
+    if (!Array.isArray(content) || newName.length === 0) {
         return blockNode;
     }
 
     const newKey = normalizeCharacterKey(newName);
-    let changed = false;
+    const nextContent: ScriptNode[] = [];
+    let copiedUntil = 0;
 
-    const nextContent = blockNode.content.map(child => {
-        const mark = findTagMark(child);
-
-        if (!mark || typeof child.text !== 'string') {
-            return child;
-        }
-
-        const tagCharacterId = readTagCharacterId(mark);
-        const tagKey = normalizeCharacterTagKey(child.text);
+    collectCharacterTagRuns(content).forEach(run => {
+        const tagKey = normalizeCharacterTagKey(run.text);
         const matches = characterId
-            ? tagCharacterId === characterId || (!tagCharacterId && tagKey === fromKey)
+            ? run.characterId === characterId || (!run.characterId && tagKey === fromKey)
             : tagKey === fromKey;
 
         if (!matches) {
-            return child;
+            return;
         }
 
-        changed = true;
-
-        const nextMarks = (child.marks ?? []).map(existing => {
-            if (existing.type !== CHARACTER_TAG_MARK_NAME) {
-                return existing;
-            }
-
-            return {...existing, attrs: {...existing.attrs, [CHARACTER_TAG_KEY_ATTR]: newKey}};
-        });
-
-        return {
-            ...child,
-            text: newName,
-            marks: nextMarks,
-        };
+        nextContent.push(
+            ...content.slice(copiedUntil, run.start),
+            {...withTagMarkAttrs(content[run.start], {[CHARACTER_TAG_KEY_ATTR]: newKey}), text: newName},
+        );
+        copiedUntil = run.end;
     });
 
-    return changed ? {...blockNode, content: nextContent} : blockNode;
+    if (copiedUntil === 0) {
+        return blockNode;
+    }
+
+    return {...blockNode, content: [...nextContent, ...content.slice(copiedUntil)]};
 };
