@@ -207,6 +207,54 @@ async fn replies_when_the_client_closes_its_write_side_after_the_request() {
     broker.disable().await;
 }
 
+#[tokio::test]
+async fn frees_the_slot_when_the_client_closes_its_socket() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    const REQUEST: &[u8] =
+        b"{\"protocol_version\":1,\"operation\":{\"tool\":\"list_scripts\",\"arguments\":{}}}\n";
+    let dir = private_dir();
+    let path = dir.path().join("run.sock");
+    let (send, mut receive) = tokio::sync::mpsc::unbounded_channel();
+    let broker = McpBroker::new(
+        path.clone(),
+        Arc::new(move |request| send.send(request).map_err(|_| ())),
+    );
+    broker.enable().await.unwrap();
+    broker.attach();
+    // Fill every slot with a client that sends a request and closes its socket;
+    // the UI never answers them.
+    for _ in 0..8 {
+        let mut client = tokio::net::UnixStream::connect(&path).await.unwrap();
+        client.write_all(REQUEST).await.unwrap();
+        receive.recv().await.unwrap();
+        drop(client);
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    let mut client = tokio::net::UnixStream::connect(&path).await.unwrap();
+    client.write_all(REQUEST).await.unwrap();
+    let ui = tokio::time::timeout(std::time::Duration::from_secs(3), receive.recv())
+        .await
+        .expect("the closed clients still hold every slot")
+        .unwrap();
+    broker
+        .submit_reply(UiReply {
+            generation: ui.generation,
+            request_id: ui.request_id,
+            reply: ReadReply::error(ErrorCode::NotFound, "none"),
+        })
+        .unwrap();
+    let mut line = String::new();
+    tokio::time::timeout(
+        std::time::Duration::from_secs(3),
+        BufReader::new(client).read_line(&mut line),
+    )
+    .await
+    .expect("no reply")
+    .unwrap();
+    assert!(line.contains("NOT_FOUND"), "{line}");
+    broker.disable().await;
+}
+
 fn candidates_broker(paths: Vec<std::path::PathBuf>) -> Arc<McpBroker> {
     McpBroker::with_candidates(paths, Arc::new(|_| Ok(())))
 }

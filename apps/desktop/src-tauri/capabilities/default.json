@@ -41,10 +41,10 @@
     {
       "identifier": "fs:scope",
       "deny": [
-        {"path": "$APPDATA/mcp"},
-        {"path": "$APPDATA/mcp/**"},
-        {"path": "$APPDATA/development/mcp"},
-        {"path": "$APPDATA/development/mcp/**"}
+        {"path": "$APPDATA/[mM][cC][pP]"},
+        {"path": "$APPDATA/[mM][cC][pP]/**"},
+        {"path": "$APPDATA/[dD][eE][vV][eE][lL][oO][pP][mM][eE][nN][tT]"},
+        {"path": "$APPDATA/[dD][eE][vV][eE][lL][oO][pP][mM][eE][nN][tT]/**"}
       ]
     }
   ]

@@ -3706,6 +3706,7 @@ name = "stagistic-editor"
 version = "1.0.1"
 dependencies = [
  "fs2",
+ "glob",
  "libc",
  "log",
  "serde",
