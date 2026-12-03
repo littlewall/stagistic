@@ -13,6 +13,8 @@ const child = spawn(path.join(root, 'node_modules/.bin/vp'), [
     'test',
     'run',
     '.property.test.ts',
+    // Explore runs are large and share CPU with every other project; the 5 s default times out under load.
+    '--testTimeout=120000',
     ...process.argv.slice(2),
 ], {
     cwd: root,

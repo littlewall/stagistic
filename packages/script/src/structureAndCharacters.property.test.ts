@@ -163,6 +163,7 @@ const tagsOfBlock = (block: ScriptNode) => {
 
     return runs
         .map(run => ({
+            text: run.text,
             key: run.text.replace(/\u200b/gu, '').trim().replace(/\s+/gu, ' ')
                 .toUpperCase(),
             characterId: run.characterId,
@@ -227,7 +228,33 @@ const foldNameCase = (node: NormalizedScriptNode, inCue: boolean): NormalizedScr
         : {},
     ...node.content ? {content: node.content.map(child => foldNameCase(child, inCue))} : {},
 });
-const foldDocument = (document: ScriptDocument) => normalizeScriptDocument(document).content.map(node => foldNameCase(node, node.type === 'character'));
+/*
+ * Rename writes a tag as one text node with the marks of its first node, so a tag the writer had
+ * formatted in parts cannot come back. Fold every tag to one run before comparing.
+ */
+const hasTagMark = (node: NormalizedScriptNode) => node.marks?.some(mark => mark.type === 'characterTag') ?? false;
+const foldSplitTags = (node: NormalizedScriptNode): NormalizedScriptNode => {
+    if (!node.content) {
+        return node;
+    }
+
+    const content: NormalizedScriptNode[] = [];
+
+    node.content.forEach(child => {
+        const last = content.at(-1);
+
+        if (last && hasTagMark(last) && hasTagMark(child)) {
+            content[content.length - 1] = {...last, text: `${last.text ?? ''}${child.text ?? ''}`};
+
+            return;
+        }
+
+        content.push(child);
+    });
+
+    return {...node, content};
+};
+const foldDocument = (document: ScriptDocument) => normalizeScriptDocument(document).content.map(node => foldSplitTags(foldNameCase(node, node.type === 'character')));
 
 const NEW_NAME = 'ZZ NEWNAME';
 const identityName = (name: string) => name;
@@ -260,6 +287,48 @@ describe('character statistics examples', () => {
         expect(stats.confirmedCountsById.get('character-1')).toBe(2);
         expect(stats.unconfirmedCountsByKey.get('ANNA')).toBe(1);
     });
+});
+
+const RENAMED_TO = 'Zz Renamed';
+
+describe('character rename by id oracle', () => {
+    const idOfTag = (tag: {characterId: string | null}) => tag.characterId;
+
+    /* Renaming by id: every tag of that character, and no other, becomes the new name, as one text node. */
+    it('writes the new name once per tag of the character, each tag as one run', () => {
+        fc.assert(
+            fc.property(arbitraryScriptDocument, fc.constantFrom('character-1', 'character-2'), (document, characterId) => {
+                const tagsBefore = blocksOf(document).map(node => tagsOfBlock(node));
+                const before = tagsBefore.flat();
+
+                fc.pre(before.some(tag => tag.characterId === characterId));
+                fc.pre(before.every(tag => tag.text !== RENAMED_TO));
+
+                const fromKey = before.find(tag => tag.characterId === characterId)?.key ?? '';
+                const renamed = renameCharacterInScriptDocument(document, fromKey, RENAMED_TO, identityName, {characterId}).value;
+
+                blocksOf(renamed).forEach((block, index) => {
+                    if (isCue(block)) {
+                        return;
+                    }
+
+                    const expected = tagsBefore[index].filter(tag => tag.characterId === characterId);
+                    const after = tagsOfBlock(block);
+                    const named = after.filter(tag => tag.text === RENAMED_TO);
+
+                    expect(named).toHaveLength(expected.length);
+                    expect(named.every(tag => tag.characterId === characterId)).toBe(true);
+                    /* Tags of other characters keep their text, in order. */
+                    expect(after.filter(tag => tag.text !== RENAMED_TO).map(tag => tag.text)).toEqual(
+                        tagsBefore[index].filter(tag => idOfTag(tag) !== characterId).map(tag => tag.text),
+                    );
+                    /* The block text outside the renamed tags is unchanged. */
+                    expect(after.length).toBe(tagsBefore[index].length);
+                });
+            }),
+            oracleParameters(),
+        );
+    }, 60_000);
 });
 
 describe('character rename oracle', () => {

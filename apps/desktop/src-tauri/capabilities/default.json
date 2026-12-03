@@ -22,6 +22,7 @@
     "allow-desktop-open-external-url",
     "allow-desktop-open-licenses",
     "allow-desktop-set-menu-context",
+    "allow-desktop-take-pending-deep-link",
     "core:window:default",
     "core:window:allow-start-dragging",
     "core:event:default",
@@ -36,6 +37,15 @@
     "updater:allow-download-and-install",
     "fs:allow-appdata-read-recursive",
     "fs:allow-appdata-write-recursive",
-    "fs:allow-write-file"
+    "fs:allow-write-file",
+    {
+      "identifier": "fs:scope",
+      "deny": [
+        {"path": "$APPDATA/[mM][cC][pP]"},
+        {"path": "$APPDATA/[mM][cC][pP]/**"},
+        {"path": "$APPDATA/[dD][eE][vV][eE][lL][oO][pP][mM][eE][nN][tT]"},
+        {"path": "$APPDATA/[dD][eE][vV][eE][lL][oO][pP][mM][eE][nN][tT]/**"}
+      ]
+    }
   ]
 }

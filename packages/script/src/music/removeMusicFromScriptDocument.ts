@@ -21,6 +21,21 @@ const getMusicId = (node: ScriptNode) => {
     return typeof musicId === 'string' ? musicId : '';
 };
 
+const isMusicStartOf = (node: ScriptNode, musicId: string) => {
+    return node.type === MUSIC_START_NODE_NAME && getMusicId(node) === musicId;
+};
+
+/**
+ * The out that closes a music is the first one the music reaches: the first
+ * out of its end block, or the first one after its start when it starts in
+ * that block. Any other out in the block belongs to another music.
+ */
+const findPairedOutIndex = (content: ScriptNode[], musicId: string, startsInBlock: boolean): number => {
+    const from = startsInBlock ? content.findIndex(child => isMusicStartOf(child, musicId)) + 1 : 0;
+
+    return content.findIndex((child, index) => index >= from && child.type === MUSIC_OUT_NODE_NAME);
+};
+
 export const removeMusicFromScriptDocument = (document: ScriptDocument, musicId: string): RemoveMusicFromScriptDocumentResult => {
     const music = buildScriptBlockIndex(document).snapshot.music.find(candidate => candidate.musicId === musicId);
 
@@ -36,12 +51,12 @@ export const removeMusicFromScriptDocument = (document: ScriptDocument, musicId:
             return node;
         }
 
-        const blockId = getScriptBlockId(node);
-        const nextContent = node.content.flatMap(child => {
-            const isSelectedStart = child.type === MUSIC_START_NODE_NAME && getMusicId(child) === musicId;
-            const isPairedOut = child.type === MUSIC_OUT_NODE_NAME && blockId === explicitEndBlockId;
-
-            if (isSelectedStart || isPairedOut) {
+        const isEndBlock = explicitEndBlockId !== null && getScriptBlockId(node) === explicitEndBlockId;
+        const pairedOutIndex = isEndBlock
+            ? findPairedOutIndex(node.content, musicId, music.startBlockId === explicitEndBlockId)
+            : -1;
+        const nextContent = node.content.flatMap((child, index) => {
+            if (isMusicStartOf(child, musicId) || index === pairedOutIndex) {
                 changed = true;
 
                 return [];

@@ -185,7 +185,7 @@ describe('script snapshots', () => {
         expect(await repository.getScriptSnapshot(SCRIPT_ID, requireValue(snapshot).id)).toBeNull();
         expect(await fileStorage.get(requireValue(snapshot).payloadStorageKey)).not.toBeNull();
 
-        await repository.collectUnreferencedFiles({minAgeMs: 0});
+        await repository.collectUnreferencedFiles({minAgeMs: 0, graceMs: 0});
 
         expect(await fileStorage.get(requireValue(snapshot).payloadStorageKey)).toBeNull();
     });
@@ -208,7 +208,7 @@ describe('script snapshots', () => {
         expect(replaced.number).toBe(snapshot.number);
         expect(await fileStorage.get(snapshot.payloadStorageKey)).not.toBeNull();
 
-        await repository.collectUnreferencedFiles({minAgeMs: 0});
+        await repository.collectUnreferencedFiles({minAgeMs: 0, graceMs: 0});
 
         expect(await fileStorage.get(snapshot.payloadStorageKey)).toBeNull();
         expect(await repository.replaceScriptSnapshotPayload(SCRIPT_ID, 'missing', {
@@ -231,12 +231,12 @@ describe('script snapshots', () => {
 
         expect(await fileStorage.get(attachmentKey)).not.toBeNull();
 
-        await repository.collectUnreferencedFiles({minAgeMs: 0});
+        await repository.collectUnreferencedFiles({minAgeMs: 0, graceMs: 0});
 
         expect(await fileStorage.get(attachmentKey)).not.toBeNull();
 
         await repository.deleteScriptSnapshot(SCRIPT_ID, requireValue(snapshot).id);
-        await repository.collectUnreferencedFiles({minAgeMs: 0});
+        await repository.collectUnreferencedFiles({minAgeMs: 0, graceMs: 0});
 
         expect(await fileStorage.get(attachmentKey)).toBeNull();
     });
@@ -251,7 +251,7 @@ describe('script snapshots', () => {
 
         await repository.createScriptSnapshot(SCRIPT_ID, snapshotInput());
         await repository.restoreScriptFromPackage(packageWrite({attachments: [], bindings: []}));
-        await repository.collectUnreferencedFiles({minAgeMs: 0});
+        await repository.collectUnreferencedFiles({minAgeMs: 0, graceMs: 0});
 
         expect(await fileStorage.get(attachmentKey)).not.toBeNull();
         expect(await repository.listScriptSnapshots(SCRIPT_ID)).toHaveLength(1);
@@ -297,7 +297,7 @@ describe('script snapshots', () => {
 
         await repository.removeMusicAttachment(SCRIPT_ID, 'm1', 'integrated_score');
         await repository.deleteScript(SCRIPT_ID);
-        await repository.collectUnreferencedFiles({minAgeMs: 0});
+        await repository.collectUnreferencedFiles({minAgeMs: 0, graceMs: 0});
 
         expect(await fileStorage.get(requireValue(snapshot).payloadStorageKey)).toBeNull();
         expect(await fileStorage.get(attachmentKey)).toBeNull();

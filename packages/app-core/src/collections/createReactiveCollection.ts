@@ -212,6 +212,26 @@ export const createReactiveCollection = <T extends object, TKey extends string |
                 let active = true;
                 let unsubscribe: (() => void) | undefined;
                 let previousRows = new Map<TKey, T>();
+                let markedReady = false;
+
+                /*
+                 * Readiness belongs to this sync run, not to the status store: TanStack cleans up a
+                 * collection without subscribers after its gcTime and runs sync again on the next
+                 * subscriber, while the cached store (and its status) lives on.
+                 */
+                const markSyncReady = () => {
+                    if (markedReady) {
+                        return;
+                    }
+
+                    markedReady = true;
+
+                    if (!status.getSnapshot().isReady) {
+                        status.setReady();
+                    }
+
+                    markReady();
+                };
 
                 const applySnapshot = (rows: readonly T[]) => {
                     if (!active) {
@@ -242,12 +262,7 @@ export const createReactiveCollection = <T extends object, TKey extends string |
                     commit();
                     previousRows = nextRows;
                     confirmed.setRows(rows);
-
-                    if (!status.getSnapshot().isReady) {
-                        status.setReady();
-                        markReady();
-                    }
-
+                    markSyncReady();
                     status.setSourceError(null);
                 };
 
@@ -281,8 +296,7 @@ export const createReactiveCollection = <T extends object, TKey extends string |
 
                         status.setSourceError(normalizedError);
                         confirmed.setError(normalizedError);
-                        status.setReady();
-                        markReady();
+                        markSyncReady();
                     });
 
                 return () => {

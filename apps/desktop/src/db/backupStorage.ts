@@ -39,6 +39,8 @@ export const writeBackupFile = async (name: string, bytes: Uint8Array): Promise<
  * (see staleBackups).
  */
 export const writePremigrationBackup = async (data: ArrayBuffer): Promise<void> => {
-    await writeBackupFile(premigrationBackupName(new Date()), new Uint8Array(data));
-    await removeBackups(staleBackups(await listBackupNames(), new Date()));
+    const name = premigrationBackupName(new Date());
+
+    await writeBackupFile(name, new Uint8Array(data));
+    await removeBackups(staleBackups(await listBackupNames(), new Date(), name));
 };

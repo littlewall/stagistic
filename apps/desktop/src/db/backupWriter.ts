@@ -52,10 +52,11 @@ export const createBackupWriter = (ports: BackupWriterPorts) => {
     const write = async (marker: string) => {
         const bytes = await ports.dump();
         const now = ports.now();
+        const name = periodicBackupName(now);
 
-        await ports.writeFile(periodicBackupName(now), bytes);
+        await ports.writeFile(name, bytes);
         backedUpMarker = marker;
-        await ports.removeFiles(staleBackups(await ports.listNames(), now));
+        await ports.removeFiles(staleBackups(await ports.listNames(), now, name));
     };
 
     return {

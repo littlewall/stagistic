@@ -35,18 +35,45 @@ type Reported = {
     storageErrors: (string | null)[],
     toasts: {title: string, variant?: string}[],
     finishedSaves: boolean[],
+    /** Which started save (0-based, in start order) each finish call belonged to. */
+    finishedSaveIds: number[],
+    startedSaves: number,
 };
+
+const createControls = (reported: Reported) => ({
+    startSaveIndicator: () => {
+        const id = reported.startedSaves++;
+        let finished = false;
+
+        return (didSave: boolean) => {
+            if (finished) return;
+
+            finished = true;
+            reported.finishedSaves.push(didSave);
+            reported.finishedSaveIds.push(id);
+        };
+    },
+    // Like the real indicator: finishes the oldest save still running.
+    finishSaveIndicator: (didSave: boolean) => {
+        reported.finishedSaves.push(didSave);
+        reported.finishedSaveIds.push(reported.finishedSaveIds.length);
+    },
+});
 
 const Harness = ({
     handlersRef,
     stored,
     reported,
+    controls,
     canSave,
+    hangSaves,
 }: {
     handlersRef: {current: Handlers | null},
     stored: StoredSnapshot[],
     reported: Reported,
+    controls: ReturnType<typeof createControls>,
     canSave?: () => boolean,
+    hangSaves?: boolean,
 }) => {
     const handlers = useScriptSaveHandlers({
         context: {
@@ -62,7 +89,7 @@ const Harness = ({
                     metadata: snapshotMetadata,
                 });
 
-                return Promise.resolve();
+                return hangSaves ? new Promise<void>(() => {}) : Promise.resolve();
             },
             saveSummaryMetadata: (scriptId, snapshotValue, snapshotMetadata, expectedSettings) => {
                 stored.push({
@@ -80,10 +107,7 @@ const Harness = ({
             addToast: toast => reported.toasts.push(toast),
         },
         state: {
-            saveIndicatorControls: {
-                startSaveIndicator: () => {},
-                finishSaveIndicator: didSave => reported.finishedSaves.push(didSave),
-            },
+            saveIndicatorControls: controls,
         },
     });
 
@@ -94,19 +118,22 @@ const Harness = ({
     return null;
 };
 
-const mount = async (canSave?: () => boolean) => {
+const mount = async (canSave?: () => boolean, hangSaves?: boolean) => {
     const stored: StoredSnapshot[] = [];
     const reported: Reported = {
         storageErrors: [],
         toasts: [],
         finishedSaves: [],
+        finishedSaveIds: [],
+        startedSaves: 0,
     };
+    const controls = createControls(reported);
     const handlersRef: {current: Handlers | null} = {current: null};
     const host = document.createElement('div');
 
     document.body.append(host);
     root = createRoot(host);
-    root.render(<Harness stored={stored} handlersRef={handlersRef} reported={reported} canSave={canSave} />);
+    root.render(<Harness stored={stored} handlersRef={handlersRef} reported={reported} controls={controls} canSave={canSave} hangSaves={hangSaves} />);
 
     const deadline = Date.now() + 1000;
 
@@ -121,6 +148,7 @@ const mount = async (canSave?: () => boolean) => {
     return {
         stored,
         reported,
+        controls,
         handlers: handlersRef.current,
     };
 };
@@ -133,13 +161,35 @@ afterEach(() => {
 
 describe('workspace editor save snapshots', () => {
     it('shows a save that ran out of time like any other failed save', async () => {
-        const {handlers, reported} = await mount();
+        const {handlers, reported} = await mount(undefined, true);
 
+        void handlers.handleAutoSave(value, metadata);
         handlers.handleSaveTimedOut();
 
         expect(reported.storageErrors).toEqual(['Failed to save script data.']);
         expect(reported.toasts).toEqual([expect.objectContaining({title: 'Failed to save', variant: 'error'})]);
         expect(reported.finishedSaves).toEqual([false]);
+    });
+
+    it('finishes the document save that ran out of time, not an older metadata save', async () => {
+        const {
+            handlers,
+            reported,
+            controls,
+        } = await mount(undefined, true);
+
+        // A metadata save (trackSave) started first and is still running.
+        const finishMetadataSave = controls.startSaveIndicator();
+
+        void handlers.handleAutoSave(value, metadata);
+        handlers.handleSaveTimedOut();
+
+        expect(reported.finishedSaveIds).toEqual([1]);
+        expect(reported.finishedSaves).toEqual([false]);
+
+        finishMetadataSave(true);
+
+        expect(reported.finishedSaveIds).toEqual([1, 0]);
     });
 
     it('forwards autosave document metadata to the repository', async () => {

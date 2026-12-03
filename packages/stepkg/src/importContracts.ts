@@ -10,6 +10,7 @@ export type StepkgImportIssueCode =
     | 'schema_invalid'
     | 'broken_reference'
     | 'asset_missing'
+    | 'asset_size_mismatch'
     | 'write_failed';
 
 export interface StepkgImportIssue {

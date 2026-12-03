@@ -13,11 +13,13 @@ Core data operations are checked with [fast-check](https://fast-check.dev) prope
 
 Shared arbitraries live in `@stagistic/test-oracles` (`packages/test-oracles`): valid `ScriptDocument` (schema v4), title page, hostile text/bytes, `normalizeScriptDocument`, and `oracleParameters`. Concrete oracles live beside each package's tests as `*.property.test.ts`. Unreachable shapes (not producible by the editor) are omitted in the generator with a comment.
 
+`pnpm install` warns about a cyclic workspace dependency between `script`, `stepkg` and `test-oracles`. It is test-only and expected: `script` and `stepkg` use `test-oracles` in their tests, and `test-oracles` imports their types.
+
 ## Seeds and replay
 
 - `test`: fixed seed (`DEFAULT_FC_SEED`), modest runs (pure 100, PGlite 25), so results stay reusable.
 - Override: `STAGISTIC_FC_SEED=<int|random>`, `STAGISTIC_FC_RUNS=<n>`.
-- Explore: `moon run root:verify -- --fresh root:test-explore`. Random seed, pure 2000 / PGlite 800 runs (`STAGISTIC_FC_EXPLORE=1`); the target is at most ~10 minutes in total. Manual only: end of feature work or before merge. Not part of `test`, `test-all`, `test-related` or hooks.
+- Explore: `moon run root:verify -- --fresh root:test-explore`. Random seed, pure 2000 / PGlite 800 runs (`STAGISTIC_FC_EXPLORE=1`); tests get a 120 s timeout (`--testTimeout`, the 5 s default fails under full parallel load); the target is at most ~10 minutes in total. Manual only: end of feature work or before merge. Not part of `test`, `test-all`, `test-related` or hooks.
 - On failure the task prints `Replay: STAGISTIC_FC_EXPLORE=1 STAGISTIC_FC_SEED=<seed> node_modules/.bin/vp test run <file>`. fast-check also prints `path`; pass it as a `path` parameter to jump to the shrunk case.
 
 ## Counterexamples

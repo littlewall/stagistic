@@ -63,7 +63,14 @@ const createRepository = () => {
                 return Promise.reject(new Error('disk full'));
             }
 
-            rows = [{scriptId, settings}];
+            // Like the repository source: a script without a template reads as null.
+            rows = [
+                {
+                    scriptId,
+                    settings,
+                    formatTemplateId: null,
+                },
+            ];
             listeners.forEach(listener => listener(rows));
 
             return Promise.resolve();

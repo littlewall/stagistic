@@ -11,6 +11,7 @@ import {
     it,
 } from 'vite-plus/test';
 
+import {getScriptMusicStore} from './scriptMusicStore';
 import {useScriptMusic} from './useScriptMusic';
 
 const roots: Root[] = [];
@@ -102,6 +103,47 @@ describe('useScriptMusic', () => {
 
         expect(host.querySelector('[data-testid="first"]')?.textContent).toBe('Opening:assigned');
         expect(host.querySelector('[data-testid="second"]')?.textContent).toBe('Opening:assigned');
+    });
+
+    it('becomes ready again after its collection was cleaned up and resubscribed', async () => {
+        const source = createInMemoryReactiveQuerySource([music('script-restart', 'music-1', 'Opening')]);
+        const repository = {
+            getScriptMusicSource: () => source,
+        } as unknown as ScriptRepository;
+        const host = document.createElement('div');
+        const root = createRoot(host);
+
+        document.body.appendChild(host);
+        roots.push(root);
+        root.render(
+            <Harness
+                consumer="first"
+                scriptId="script-restart"
+                repository={repository}
+            />,
+        );
+        await waitFor(() => host.querySelector('[data-ready="true"]')?.textContent === 'Opening:unassigned');
+        root.unmount();
+
+        const {collection} = getScriptMusicStore(repository, 'script-restart');
+
+        // TanStack does this itself after gcTime without subscribers; the cached store outlives it.
+        await collection.cleanup();
+        expect(collection.status).toBe('cleaned-up');
+
+        const remountedHost = document.createElement('div');
+        const remounted = createRoot(remountedHost);
+
+        document.body.appendChild(remountedHost);
+        roots.push(remounted);
+        remounted.render(
+            <Harness
+                consumer="again"
+                scriptId="script-restart"
+                repository={repository}
+            />,
+        );
+        await waitFor(() => remountedHost.querySelector('[data-ready="true"]')?.textContent === 'Opening:unassigned');
     });
 
     it('ignores the old source after switching scripts', async () => {
